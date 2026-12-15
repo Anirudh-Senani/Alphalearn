@@ -330,6 +330,7 @@ function classifyStatus(status: number, text: string): ModelError {
     network: "Could not reach the provider.",
     invalid_response: "The provider returned an unusable response.",
     cancelled: "The request was cancelled.",
+    budget: "The configured budget is exhausted.",
   };
 
   return new ModelError(kind, messages[kind], { status, detail });

@@ -39,7 +39,8 @@ export type ModelErrorKind =
   | "server"
   | "invalid_response"
   | "cancelled"
-  | "unsupported";
+  | "unsupported"
+  | "budget";
 
 export class ModelError extends Error {
   readonly kind: ModelErrorKind;

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { OpenAICompatibleGateway } from "@/lib/model/openai";
 import { isModelError } from "@/lib/model/types";
 import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
+import { overrideBudget } from "@/lib/server/budget";
 import {
   BudgetSettingsSchema,
   ProviderSettingsSchema,
@@ -165,5 +166,10 @@ async function testProvider(settings: Settings, key: string | null): Promise<Pro
 export async function clearKeyAction(): Promise<void> {
   const secrets = await getSecretStore();
   await secrets.clear();
+  revalidatePath("/settings");
+}
+
+export async function overrideBudgetAction(): Promise<void> {
+  await overrideBudget(60);
   revalidatePath("/settings");
 }
