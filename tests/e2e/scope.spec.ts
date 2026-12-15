@@ -89,7 +89,7 @@ test("proposes, edits and accepts a scope into a timed diagnostic", async ({ pag
 
   await expect(page.getByRole("heading", { name: "Diagnostic", level: 2 })).toBeVisible();
   await expect(page.getByRole("list", { name: "Session phases" })).toContainText("Diagnostic");
-  await expect(page.getByText("Timed adaptive placement.", { exact: false })).toBeVisible();
+  await expect(page.getByText("A timed adaptive test.", { exact: false })).toBeVisible();
 });
 
 test("shows a refusal instead of an accept control", async ({ page }) => {

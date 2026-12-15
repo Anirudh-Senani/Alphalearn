@@ -257,7 +257,13 @@ export const AttemptTelemetrySchema = z.object({
 
 export type AttemptTelemetry = z.infer<typeof AttemptTelemetrySchema>;
 
-export const GradingStatusSchema = z.enum(["correct", "partial", "incorrect", "unanswered"]);
+export const GradingStatusSchema = z.enum([
+  "correct",
+  "partial",
+  "incorrect",
+  "unanswered",
+  "ungraded",
+]);
 
 export const GradingSchema = z.object({
   status: GradingStatusSchema,
@@ -273,7 +279,7 @@ export const GradingSchema = z.object({
     )
     .max(20)
     .default([]),
-  grader: z.enum(["deterministic", "rubric_model", "human"]),
+  grader: z.enum(["deterministic", "rubric_model", "human", "unavailable"]),
   gradedAt: IsoDateTimeSchema,
 });
 
@@ -597,6 +603,7 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   event("scope.proposed", z.object({ scope: ScopeSchema })),
   event("scope.accepted", z.object({ scope: ScopeSchema })),
   event("scope.refused", z.object({ reason: z.string().max(800) })),
+  event("diagnostic.blueprint", z.object({ blueprint: DiagnosticBlueprintSchema })),
   event(
     "diagnostic.started",
     z.object({
@@ -605,7 +612,15 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
       plannedItemCount: z.number().int().nonnegative(),
     }),
   ),
+  event("diagnostic.item_served", z.object({ itemId: ItemIdSchema })),
   event("attempt.recorded", z.object({ attempt: AttemptSchema })),
+  event(
+    "attempt.graded",
+    z.object({
+      attemptId: AttemptIdSchema,
+      grading: GradingSchema,
+    }),
+  ),
   event(
     "diagnostic.completed",
     z.object({

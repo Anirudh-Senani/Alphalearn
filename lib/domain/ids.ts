@@ -10,6 +10,7 @@ export type IdPrefix =
   | "hyp"
   | "att"
   | "itm"
+  | "bp"
   | "nod"
   | "asm"
   | "art"

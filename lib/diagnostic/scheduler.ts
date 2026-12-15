@@ -7,6 +7,8 @@ export interface DiagnosticResult {
   /** 0–1. Unanswered and skipped results score 0. */
   score: number;
   skipped: boolean;
+  /** Written answers graded after the timed section; do not raise or lower a tier yet. */
+  pending?: boolean;
 }
 
 export interface DiagnosticState {
@@ -120,6 +122,7 @@ export function tierFor(strandId: string, results: DiagnosticResult[]): number {
   const forStrand = results.filter((result) => result.strandId === strandId);
   const last = forStrand.at(-1);
   if (!last) return START_TIER;
+  if (last.pending) return last.tier;
   if (last.skipped) return last.tier;
   if (last.score >= CORRECT_SCORE) return Math.min(MAX_TIER, last.tier + 1);
   return Math.max(1, last.tier - 1);

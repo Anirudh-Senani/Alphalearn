@@ -14,8 +14,9 @@ progression.
 
 ## Status
 
-Foundation. The canonical loop, licensing decisions and portable skill are in place. The
-session store, shell and first fixture topic are next.
+Working through the loop. The local store, two-pane shell, provider settings with
+keychain-backed secrets, spend budgets, topic scoping and the timed adaptive diagnostic are
+implemented. Profile inference, planning, lessons and the final review are next.
 
 ## Documents
 

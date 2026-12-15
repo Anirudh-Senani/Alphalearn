@@ -3,9 +3,14 @@ import { notFound } from "next/navigation";
 
 import { archiveSessionAction, deleteSessionAction } from "@/app/actions";
 import { PhaseRail } from "@/components/session/phase-rail";
+import { DiagnosticStart } from "@/components/session/diagnostic-start";
+import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagnostic-summary";
+import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
 import { ScopeWorkbench } from "@/components/session/scope-workbench";
 import { PHASE_DESCRIPTIONS, PHASE_LABELS, nextPhases } from "@/lib/domain/phases";
 import type { Scope } from "@/lib/domain/schemas";
+import { publicItemView } from "@/lib/diagnostic/view";
+import { loadDiagnostic } from "@/lib/server/diagnostic";
 import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
 import { providerOverview } from "@/lib/settings/service";
@@ -23,9 +28,26 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   const latestProposal = findLatestProposal(events);
   const providerReady =
-    session.phase === "scope"
+    session.phase === "scope" || session.phase === "diagnostic"
       ? (await providerOverview(getSettingsStore(), await getSecretStore())).configured
       : false;
+
+  const diagnostic = session.phase === "diagnostic" ? await loadDiagnostic(session.id) : null;
+  const diagnosticItem =
+    diagnostic?.snapshot.selection?.kind === "item"
+      ? publicItemView(diagnostic.snapshot.selection.item, diagnostic.record.scope)
+      : null;
+  const ungradedCount =
+    diagnostic?.record.attempts.filter((attempt) => attempt.grading?.status === "ungraded").length ??
+    0;
+  const gradedAnsweredCount =
+    diagnostic?.record.attempts.filter(
+      (attempt) =>
+        attempt.grading !== undefined &&
+        attempt.grading.status !== "ungraded" &&
+        attempt.answer.kind !== "unanswered" &&
+        !attempt.telemetry.skipped,
+    ).length ?? 0;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
@@ -54,6 +76,42 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             draft={latestProposal?.scope ?? null}
             providerReady={providerReady}
           />
+        ) : session.phase === "diagnostic" && diagnostic ? (
+          diagnostic.record.completed ? (
+            <DiagnosticSummary
+              sessionId={session.id}
+              reason={diagnostic.record.completed.reason}
+              answeredCount={diagnostic.snapshot.answeredCount}
+              unansweredCount={diagnostic.snapshot.unansweredCount}
+              gradedCount={gradedAnsweredCount}
+              pendingCount={diagnostic.snapshot.pendingCount}
+              ungradedCount={ungradedCount}
+              itemCount={diagnostic.record.blueprint?.items.length ?? 0}
+            />
+          ) : !diagnostic.record.started || !diagnostic.record.blueprint ? (
+            <DiagnosticStart
+              sessionId={session.id}
+              minutes={Math.round((diagnostic.record.scope?.diagnosticBudgetSeconds ?? 900) / 60)}
+              providerReady={providerReady}
+              itemCount={diagnostic.record.blueprint?.items.length ?? null}
+            />
+          ) : diagnosticItem && diagnostic.record.started ? (
+            <DiagnosticWorkbench
+              key={diagnosticItem.id}
+              sessionId={session.id}
+              item={diagnosticItem}
+              deadlineAt={new Date(
+                new Date(diagnostic.record.started.at).getTime() +
+                  diagnostic.record.started.budgetSeconds * 1000,
+              ).toISOString()}
+              answeredCount={diagnostic.snapshot.answeredCount}
+              plannedCount={diagnostic.record.blueprint.items.length}
+              canSkip={diagnostic.snapshot.canSkip}
+              skippedInRow={diagnostic.snapshot.state.consecutiveSkips}
+            />
+          ) : (
+            <DiagnosticExpired sessionId={session.id} />
+          )
         ) : (
         <section className="quiet-panel p-6">
           <p className="mono-label">Phase</p>
@@ -79,8 +137,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               <p className="mt-2 text-sm text-ink-muted">This session is closed.</p>
             )}
             <p className="mt-4 text-xs leading-relaxed text-ink-faint">
-              The scope workbench lands in the next build step. Transitions are already enforced by
-              the host; the model can only propose them.
+              The profile workbench lands in the next build step. Transitions are already enforced
+              by the host; the model can only propose them.
             </p>
           </div>
         </section>
