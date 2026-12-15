@@ -46,6 +46,10 @@ test.afterAll(async () => {
 
 test("configures, tests, saves and clears a provider without leaking the key", async ({ page }) => {
   await open(page, "/settings");
+  const removeKey = page.getByRole("button", { name: "Remove stored key" });
+  if (await removeKey.count()) {
+    await removeKey.click();
+  }
   await expect(page.getByText("Not configured")).toBeVisible();
 
   await page.getByLabel("Base URL").fill(BASE_URL);

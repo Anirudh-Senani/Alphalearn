@@ -3,8 +3,12 @@ import { notFound } from "next/navigation";
 
 import { archiveSessionAction, deleteSessionAction } from "@/app/actions";
 import { PhaseRail } from "@/components/session/phase-rail";
+import { ScopeWorkbench } from "@/components/session/scope-workbench";
 import { PHASE_DESCRIPTIONS, PHASE_LABELS, nextPhases } from "@/lib/domain/phases";
+import type { Scope } from "@/lib/domain/schemas";
+import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
+import { providerOverview } from "@/lib/settings/service";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +20,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   const events = await store.readEvents(session.id);
   const upcoming = nextPhases(session.phase);
+
+  const latestProposal = findLatestProposal(events);
+  const providerReady =
+    session.phase === "scope"
+      ? (await providerOverview(getSettingsStore(), await getSecretStore())).configured
+      : false;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
@@ -37,6 +47,14 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        {session.phase === "scope" ? (
+          <ScopeWorkbench
+            key={latestProposal?.eventId ?? "empty"}
+            sessionId={session.id}
+            draft={latestProposal?.scope ?? null}
+            providerReady={providerReady}
+          />
+        ) : (
         <section className="quiet-panel p-6">
           <p className="mono-label">Phase</p>
           <h2 className="serif-title mt-1.5 text-2xl">{PHASE_LABELS[session.phase]}</h2>
@@ -66,6 +84,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             </p>
           </div>
         </section>
+        )}
 
         <aside className="space-y-4">
           <div className="quiet-panel p-4">
@@ -109,6 +128,18 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </div>
     </div>
   );
+}
+
+function findLatestProposal(
+  events: Awaited<ReturnType<ReturnType<typeof getSessionStore>["readEvents"]>>,
+): { eventId: string; scope: Scope } | null {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!;
+    if (event.type === "scope.proposed") {
+      return { eventId: event.id, scope: event.payload.scope };
+    }
+  }
+  return null;
 }
 
 function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {

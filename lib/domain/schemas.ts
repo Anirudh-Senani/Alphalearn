@@ -116,15 +116,31 @@ export const ScopeSchema = z.object({
         description: z.string().trim().max(600).optional(),
       }),
     )
-    .min(1)
     .max(8),
   prerequisites: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
   depth: z.string().trim().max(400).optional(),
-  clarifyingQuestion: z.string().trim().max(400).optional(),
+  clarification: z
+    .object({
+      question: z.string().trim().min(1).max(400),
+      answer: z.string().trim().max(1000).optional(),
+    })
+    .optional(),
   verdict: TopicVerdictSchema,
   refusalReason: z.enum(["safety", "support", "regulated_advice"]).optional(),
   refusalMessage: z.string().trim().max(800).optional(),
   diagnosticBudgetSeconds: z.number().int().min(300).max(1200).default(900),
+}).superRefine((scope, ctx) => {
+  if (scope.verdict !== "accepted") return;
+  if (scope.strands.length === 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["strands"],
+      message: "An accepted scope needs at least one strand.",
+    });
+  }
+  if (scope.goal.trim() === "") {
+    ctx.addIssue({ code: "custom", path: ["goal"], message: "An accepted scope needs a goal." });
+  }
 });
 
 export type Scope = z.infer<typeof ScopeSchema>;
@@ -522,6 +538,7 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   event("session.renamed", z.object({ title: z.string().min(1).max(200) })),
   event("session.archived", z.object({ reason: z.string().max(400).optional() })),
   event("session.resumed", z.object({ fromPhase: SessionPhaseSchema })),
+  event("scope.proposed", z.object({ scope: ScopeSchema })),
   event("scope.accepted", z.object({ scope: ScopeSchema })),
   event("scope.refused", z.object({ reason: z.string().max(800) })),
   event(
