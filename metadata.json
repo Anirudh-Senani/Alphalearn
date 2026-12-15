@@ -1,6 +1,0 @@
-{
-  "name": "Episteme",
-  "description": "Adaptive 10-step cognitive learning studio with causal guess-vs-intuition inference, schema-driven multi-language exercises, and persistent file-based meta-learning memory.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
