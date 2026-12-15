@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js
+.next/
+out/
+build/
+dist/
+
+# Runtime data and secrets
+data/
+secrets/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Test and tool output
+coverage/
+playwright-report/
+test-results/
+.ga-tmp/
+*.log
+.DS_Store
+
+# Local tooling
+.idea/
+.vscode/*
+!.vscode/extensions.json
