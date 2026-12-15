@@ -1,35 +1,122 @@
-export default function Home() {
+import Link from "next/link";
+
+import { StartSessionForm } from "@/components/home/start-session-form";
+import { PHASE_LABELS, phaseProgress } from "@/lib/domain/phases";
+import type { SessionManifest } from "@/lib/domain/schemas";
+import { sessionStatusLabel } from "@/lib/format/session";
+import { relativeTime, shortDate } from "@/lib/format/time";
+import { getSessionStore } from "@/lib/server/store";
+
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const sessions = await getSessionStore().listSessions();
+  const active = sessions.filter((session) => session.status === "active");
+  const completed = sessions.filter((session) => session.status === "complete");
+  const current = active[0];
+
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-6 py-10 sm:px-10">
-      <header className="flex items-center justify-between border-b border-border pb-5">
+    <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
+      <header className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-5">
         <div className="flex items-baseline gap-3">
-          <span className="mono-label">AlphaLearn</span>
-          <span className="text-xs text-ink-faint">local learning harness</span>
+          <span className="mono-label">Home</span>
+          <span className="text-xs text-ink-faint">
+            {shortDate(new Date().toISOString())}
+          </span>
         </div>
-        <span className="mono-label">Foundation / 0.1</span>
+        <span className="mono-label">
+          {active.length} open · {completed.length} completed
+        </span>
       </header>
 
-      <section className="flex flex-1 items-center py-16">
-        <div className="max-w-2xl">
-          <p className="mono-label mb-4">Phase zero</p>
-          <h1 className="serif-title text-5xl leading-[1.02] text-ink sm:text-7xl">
-            Learn from evidence,
-            <br />
-            not assumptions.
+      {current ? (
+        <ContinueCard session={current} />
+      ) : (
+        <section className="py-14">
+          <p className="mono-label mb-4">Start here</p>
+          <h1 className="serif-title max-w-3xl text-5xl leading-[1.03] sm:text-6xl">
+            What do you want to be able to do?
           </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink-muted">
-            A learning loop that diagnoses what you can do, shows its working
-            theory, and lets you correct it before deciding what comes next.
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-muted">
+            Name a topic. AlphaLearn diagnoses where you actually are, shows its working
+            theory, and lets you correct it before the path changes.
           </p>
-          <div className="quiet-panel mt-10 max-w-lg p-5">
-            <p className="mono-label">Foundation ready</p>
-            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-              The canonical loop, licensing decisions and portable skill are in
-              place. The session store and shell are next.
-            </p>
-          </div>
+        </section>
+      )}
+
+      <section id="start" className={current ? "mt-12" : "mt-2"}>
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="mono-label">{current ? "New topic" : "Set the topic"}</h2>
+          <span className="text-xs text-ink-faint">One learner, local files</span>
         </div>
+        <StartSessionForm />
       </section>
-    </main>
+
+      {sessions.length > 0 ? (
+        <section className="mt-12">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="mono-label">All sessions</h2>
+            <span className="text-xs text-ink-faint">{sessions.length} saved locally</span>
+          </div>
+          <ul className="divide-y divide-border border-y border-border">
+            {sessions.map((session) => (
+              <li key={session.id}>
+                <Link
+                  href={`/sessions/${session.id}`}
+                  className="flex items-baseline justify-between gap-4 py-3 transition-colors hover:text-accent"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm text-ink">{session.title}</span>
+                    <span className="mt-0.5 block text-xs text-ink-faint">
+                      {sessionStatusLabel(session)} ·{" "}
+                      {session.status === "complete" ? 100 : phaseProgress(session.phase)}%
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">
+                    {relativeTime(session.updatedAt)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
   );
 }
+
+function ContinueCard({ session }: { session: SessionManifest }) {
+  const progress = phaseProgress(session.phase);
+  return (
+    <section className="mt-10">
+      <div className="flex items-baseline justify-between">
+        <h2 className="mono-label">Continue</h2>
+        <span className="font-mono text-[0.6875rem] text-ink-faint">{relativeTime(session.updatedAt)}</span>
+      </div>
+      <Link
+        href={`/sessions/${session.id}`}
+        className="quiet-panel mt-3 flex flex-wrap items-end justify-between gap-6 p-6 transition-colors hover:border-accent/40"
+      >
+        <div className="min-w-0">
+          <p className="text-xs uppercase tracking-wider text-ink-faint">
+            {PHASE_LABELS[session.phase]}
+          </p>
+          <h1 className="serif-title mt-1.5 truncate text-2xl sm:text-3xl">{session.title}</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">
+            {session.goal ?? "Goal agreed during scope."}
+          </p>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="text-right">
+            <span className="font-mono text-2xl text-ink">{progress}%</span>
+            <span className="mono-label mt-1 block">path</span>
+          </div>
+          <span aria-hidden className="text-2xl text-accent">
+            →
+          </span>
+        </div>
+      </Link>
+    </section>
+  );
+}
+
