@@ -304,23 +304,79 @@ export const ItemOptionSchema = z.object({
   misconception: z.string().trim().max(400).optional(),
 });
 
-export const AssessmentItemSchema = z.object({
-  version: contractVersion,
-  id: ItemIdSchema,
-  conceptIds: z.array(ConceptIdSchema).min(1),
-  strandId: z.string().min(1),
-  capability: CapabilitySchema,
-  tier: z.number().int().min(1).max(6),
-  type: ItemTypeSchema,
-  prompt: z.string().trim().min(1).max(8000),
-  options: z.array(ItemOptionSchema).max(12).default([]),
-  correctOptionId: z.string().optional(),
-  rubric: z.array(z.string().trim().min(1).max(600)).max(20).default([]),
-  wordLimit: z.number().int().min(1).max(1000).optional(),
-  sourceIds: z.array(SourceIdSchema).default([]),
-});
+export const AssessmentItemSchema = z
+  .object({
+    version: contractVersion,
+    id: ItemIdSchema,
+    conceptIds: z.array(ConceptIdSchema).min(1),
+    strandId: z.string().min(1),
+    capability: CapabilitySchema,
+    tier: z.number().int().min(1).max(6),
+    type: ItemTypeSchema,
+    prompt: z.string().trim().min(1).max(8000),
+    options: z.array(ItemOptionSchema).max(12).default([]),
+    correctOptionId: z.string().optional(),
+    numericAnswer: z.number().finite().optional(),
+    tolerance: z.number().nonnegative().optional(),
+    rubric: z.array(z.string().trim().min(1).max(600)).max(20).default([]),
+    wordLimit: z.number().int().min(1).max(1000).optional(),
+    expectedSeconds: z.number().int().min(10).max(1200).optional(),
+    sourceIds: z.array(SourceIdSchema).default([]),
+  })
+  .superRefine((item, ctx) => {
+    if (item.type === "mcq") {
+      if (item.options.length < 2) {
+        ctx.addIssue({ code: "custom", path: ["options"], message: "An MCQ needs at least two options." });
+      }
+      if (!item.correctOptionId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["correctOptionId"],
+          message: "An MCQ needs a correct option.",
+        });
+      } else if (!item.options.some((option) => option.id === item.correctOptionId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["correctOptionId"],
+          message: "The correct option must exist in the option list.",
+        });
+      }
+    }
+    if (item.type === "numeric" && item.numericAnswer === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["numericAnswer"],
+        message: "A numeric item needs an answer.",
+      });
+    }
+    if (item.type === "written" && item.rubric.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["rubric"],
+        message: "A written item needs at least two rubric criteria.",
+      });
+    }
+  });
 
 export type AssessmentItem = z.infer<typeof AssessmentItemSchema>;
+
+export const DiagnosticBlueprintSchema = z.object({
+  version: contractVersion,
+  id: z.string().regex(/^bp_[a-zA-Z0-9_-]+$/),
+  sessionId: SessionIdSchema,
+  createdAt: IsoDateTimeSchema,
+  items: z.array(AssessmentItemSchema).min(8).max(60),
+}).superRefine((blueprint, ctx) => {
+  const seen = new Set<string>();
+  for (const item of blueprint.items) {
+    if (seen.has(item.id)) {
+      ctx.addIssue({ code: "custom", path: ["items"], message: `Duplicate item id ${item.id}.` });
+    }
+    seen.add(item.id);
+  }
+});
+
+export type DiagnosticBlueprint = z.infer<typeof DiagnosticBlueprintSchema>;
 
 // ---------------------------------------------------------------------------
 // Evidence, beliefs and profile
