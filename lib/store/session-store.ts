@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { newId, type IdPrefix } from "@/lib/domain/ids";
@@ -10,6 +10,7 @@ import {
   type SessionManifest,
   type SessionPhase,
 } from "@/lib/domain/schemas";
+import { atomicWrite, isMissing as isNotFound, pathExists } from "@/lib/store/files";
 import { withLock } from "@/lib/store/lock";
 
 export interface SessionStoreOptions {
@@ -263,28 +264,4 @@ export class SessionStore {
   }
 }
 
-async function atomicWrite(target: string, contents: string): Promise<void> {
-  const dir = path.dirname(target);
-  const temporary = path.join(dir, `.${path.basename(target)}.${process.pid}.${Date.now()}.tmp`);
-  await writeFile(temporary, contents, "utf8");
-  await rename(temporary, target);
-}
-
-function isNotFound(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: string }).code === "ENOENT"
-  );
-}
-
-export async function pathExists(target: string): Promise<boolean> {
-  try {
-    await stat(target);
-    return true;
-  } catch (error) {
-    if (isNotFound(error)) return false;
-    throw error;
-  }
-}
+export { pathExists };

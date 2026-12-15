@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+import { open } from "./helpers";
+
 const unique = () => `e2e ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 async function startSession(page: import("@playwright/test").Page, topic: string) {
-  await page.goto("/");
+  await open(page, "/");
   await page.getByLabel("Topic").fill(topic);
   await page.getByRole("button", { name: "Begin scope" }).click();
   await expect(page).toHaveURL(/\/sessions\/ses_/);
@@ -19,13 +21,13 @@ test("home starts a session and lands on its workbench", async ({ page }) => {
   await expect(page.getByRole("list", { name: "Session phases" })).toContainText("Scope");
   await expect(page.getByText("Transitions are already enforced")).toBeVisible();
 
-  await page.goto("/");
+  await open(page, "/");
   await expect(page.getByRole("heading", { name: "Continue" })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(topic.slice(4), "i") }).first()).toBeVisible();
 });
 
 test("sidebar collapses, persists, and is keyboard operable", async ({ page }) => {
-  await page.goto("/");
+  await open(page, "/");
   const aside = page.locator('aside[aria-label="Workspace"]').first();
   await expect(aside).toHaveAttribute("data-collapsed", "false");
 
@@ -42,7 +44,7 @@ test("sidebar collapses, persists, and is keyboard operable", async ({ page }) =
 
 test("mobile navigation opens and closes", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await open(page, "/");
   await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(page.getByRole("button", { name: "Close navigation" })).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();

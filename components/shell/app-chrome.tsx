@@ -31,6 +31,9 @@ export function AppChrome({ sessions, dataDir, children }: AppChromeProps) {
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem(STORAGE_KEY) === "1");
+    // Signals to end-to-end tests that client handlers are attached. Without
+    // this, a click can land before hydration and submit the form natively.
+    document.documentElement.dataset.hydrated = "true";
   }, []);
 
   useEffect(() => {

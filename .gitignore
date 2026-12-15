@@ -25,6 +25,7 @@ test-results/
 *.tsbuildinfo
 .ga-tmp/
 .tmp-e2e/
+.tmp-e2e-config/
 *.log
 .DS_Store
 
