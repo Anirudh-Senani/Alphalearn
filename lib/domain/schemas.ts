@@ -1,0 +1,584 @@
+import { z } from "zod";
+
+export const CONTRACT_VERSION = 1 as const;
+export const contractVersion = z.literal(CONTRACT_VERSION);
+
+const id = (prefix: string) =>
+  z.string().regex(new RegExp(`^${prefix}_[a-zA-Z0-9_-]+$`), `Expected a ${prefix}_ id`);
+
+export const SessionIdSchema = id("ses");
+export const EventIdSchema = id("evt");
+export const ConceptIdSchema = id("cpt");
+export const EdgeIdSchema = id("edg");
+export const EvidenceIdSchema = id("evd");
+export const BeliefIdSchema = id("blf");
+export const HypothesisIdSchema = id("hyp");
+export const AttemptIdSchema = id("att");
+export const ItemIdSchema = id("itm");
+export const NodeIdSchema = id("nod");
+export const AssumptionIdSchema = id("asm");
+export const ArtifactIdSchema = id("art");
+export const SourceIdSchema = id("src");
+
+export const IsoDateTimeSchema = z.iso.datetime();
+
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.boolean(),
+    z.number().finite(),
+    z.string(),
+    z.array(JsonValueSchema),
+    z.record(z.string(), JsonValueSchema),
+  ]),
+);
+
+// ---------------------------------------------------------------------------
+// Sessions
+// ---------------------------------------------------------------------------
+
+export const SessionPhaseSchema = z.enum([
+  "scope",
+  "diagnostic",
+  "profile",
+  "plan",
+  "learn",
+  "assumption",
+  "update",
+  "final",
+  "report",
+  "explore",
+  "complete",
+]);
+
+export type SessionPhase = z.infer<typeof SessionPhaseSchema>;
+
+export const SessionStatusSchema = z.enum(["active", "complete", "abandoned"]);
+
+export const MemoryModeSchema = z.enum(["carry", "fresh"]);
+
+export const MemoryPolicySchema = z.object({
+  mode: MemoryModeSchema,
+  persistSession: z.boolean().default(true),
+});
+
+export const SessionStatsSchema = z.object({
+  attempts: z.number().int().nonnegative().default(0),
+  gradedAttempts: z.number().int().nonnegative().default(0),
+  criticalNodesCleared: z.number().int().nonnegative().default(0),
+  criticalNodesTotal: z.number().int().nonnegative().default(0),
+});
+
+export const SessionManifestSchema = z.object({
+  version: contractVersion,
+  id: SessionIdSchema,
+  title: z.string().trim().min(1).max(200),
+  topic: z.string().trim().min(1).max(500),
+  phase: SessionPhaseSchema,
+  status: SessionStatusSchema,
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+  lastActivityAt: IsoDateTimeSchema,
+  memoryPolicy: MemoryPolicySchema,
+  goal: z.string().trim().min(1).max(500).optional(),
+  stats: SessionStatsSchema.default({
+    attempts: 0,
+    gradedAttempts: 0,
+    criticalNodesCleared: 0,
+    criticalNodesTotal: 0,
+  }),
+});
+
+export type SessionManifest = z.infer<typeof SessionManifestSchema>;
+
+// ---------------------------------------------------------------------------
+// Scope
+// ---------------------------------------------------------------------------
+
+export const TopicVerdictSchema = z.enum(["accepted", "refused_unsafe", "refused_unsupported"]);
+
+export const ScopeSchema = z.object({
+  version: contractVersion,
+  goal: z.string().trim().min(1).max(500),
+  strands: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        label: z.string().trim().min(1).max(160),
+        description: z.string().trim().max(600).optional(),
+      }),
+    )
+    .min(1)
+    .max(8),
+  prerequisites: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
+  depth: z.string().trim().max(400).optional(),
+  clarifyingQuestion: z.string().trim().max(400).optional(),
+  verdict: TopicVerdictSchema,
+  refusalReason: z.enum(["safety", "support", "regulated_advice"]).optional(),
+  refusalMessage: z.string().trim().max(800).optional(),
+  diagnosticBudgetSeconds: z.number().int().min(300).max(1200).default(900),
+});
+
+export type Scope = z.infer<typeof ScopeSchema>;
+
+// ---------------------------------------------------------------------------
+// Concepts and sources
+// ---------------------------------------------------------------------------
+
+export const SourceSchema = z.object({
+  version: contractVersion,
+  id: SourceIdSchema,
+  title: z.string().trim().min(1).max(300),
+  url: z.url().optional(),
+  publisher: z.string().trim().max(200).optional(),
+  publishedAt: IsoDateTimeSchema.optional(),
+  retrievedAt: IsoDateTimeSchema,
+  scope: z.enum(["public", "private"]).default("public"),
+  summary: z.string().trim().max(1000).optional(),
+});
+
+export type Source = z.infer<typeof SourceSchema>;
+
+export const ConceptSchema = z.object({
+  version: contractVersion,
+  id: ConceptIdSchema,
+  name: z.string().trim().min(1).max(200),
+  statement: z.string().trim().min(1).max(1200),
+  aliases: z.array(z.string().trim().min(1).max(160)).max(20).default([]),
+  sourceIds: z.array(SourceIdSchema).default([]),
+  createdAt: IsoDateTimeSchema,
+});
+
+export type Concept = z.infer<typeof ConceptSchema>;
+
+export const EdgeKindSchema = z.enum([
+  "prerequisite",
+  "part_of",
+  "extension",
+  "contrast",
+  "application",
+]);
+
+export const ConceptEdgeSchema = z.object({
+  version: contractVersion,
+  id: EdgeIdSchema,
+  from: ConceptIdSchema,
+  to: ConceptIdSchema,
+  kind: EdgeKindSchema,
+  rationale: z.string().trim().max(600).optional(),
+  sourceIds: z.array(SourceIdSchema).default([]),
+});
+
+export type ConceptEdge = z.infer<typeof ConceptEdgeSchema>;
+
+// ---------------------------------------------------------------------------
+// Assessment
+// ---------------------------------------------------------------------------
+
+export const CapabilitySchema = z.enum([
+  "compute",
+  "interpret",
+  "predict",
+  "debug",
+  "explain",
+  "transfer",
+]);
+
+export type Capability = z.infer<typeof CapabilitySchema>;
+
+export const AttemptAnswerSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("mcq"),
+    optionId: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal("written"),
+    text: z.string().max(20_000),
+  }),
+  z.object({
+    kind: z.literal("numeric"),
+    value: z.number().finite(),
+    unit: z.string().trim().max(60).optional(),
+  }),
+  z.object({
+    kind: z.literal("matching"),
+    pairs: z.array(
+      z.object({
+        leftId: z.string().min(1),
+        rightId: z.string().min(1),
+      }),
+    ),
+  }),
+  z.object({
+    kind: z.literal("unanswered"),
+  }),
+]);
+
+export type AttemptAnswer = z.infer<typeof AttemptAnswerSchema>;
+
+export const SelectionChangeSchema = z.object({
+  optionId: z.string().min(1),
+  atMs: z.number().int().nonnegative(),
+});
+
+export const AttemptTelemetrySchema = z.object({
+  firstInteractionMs: z.number().int().nonnegative().optional(),
+  decisionMs: z.number().int().nonnegative().optional(),
+  totalMs: z.number().int().nonnegative(),
+  selectionTrace: z.array(SelectionChangeSchema).max(100).default([]),
+  revisionCount: z.number().int().nonnegative().default(0),
+  rewriteCount: z.number().int().nonnegative().default(0),
+  skipped: z.boolean().default(false),
+});
+
+export type AttemptTelemetry = z.infer<typeof AttemptTelemetrySchema>;
+
+export const GradingStatusSchema = z.enum(["correct", "partial", "incorrect", "unanswered"]);
+
+export const GradingSchema = z.object({
+  status: GradingStatusSchema,
+  score: z.number().min(0).max(1),
+  rationale: z.string().trim().max(3000).optional(),
+  criterionScores: z
+    .array(
+      z.object({
+        criterion: z.string().trim().min(1).max(300),
+        score: z.number().min(0).max(1),
+        note: z.string().trim().max(600).optional(),
+      }),
+    )
+    .max(20)
+    .default([]),
+  grader: z.enum(["deterministic", "rubric_model", "human"]),
+  gradedAt: IsoDateTimeSchema,
+});
+
+export type Grading = z.infer<typeof GradingSchema>;
+
+export const AttemptSchema = z.object({
+  version: contractVersion,
+  id: AttemptIdSchema,
+  sessionId: SessionIdSchema,
+  itemId: ItemIdSchema,
+  conceptIds: z.array(ConceptIdSchema).min(1),
+  capability: CapabilitySchema,
+  tier: z.number().int().min(1).max(6),
+  startedAt: IsoDateTimeSchema,
+  submittedAt: IsoDateTimeSchema.optional(),
+  answer: AttemptAnswerSchema,
+  telemetry: AttemptTelemetrySchema,
+  grading: GradingSchema.optional(),
+});
+
+export type Attempt = z.infer<typeof AttemptSchema>;
+
+export const ItemTypeSchema = z.enum(["mcq", "written", "numeric", "matching", "code_completion"]);
+
+export const ItemOptionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().trim().min(1).max(2000),
+  misconception: z.string().trim().max(400).optional(),
+});
+
+export const AssessmentItemSchema = z.object({
+  version: contractVersion,
+  id: ItemIdSchema,
+  conceptIds: z.array(ConceptIdSchema).min(1),
+  strandId: z.string().min(1),
+  capability: CapabilitySchema,
+  tier: z.number().int().min(1).max(6),
+  type: ItemTypeSchema,
+  prompt: z.string().trim().min(1).max(8000),
+  options: z.array(ItemOptionSchema).max(12).default([]),
+  correctOptionId: z.string().optional(),
+  rubric: z.array(z.string().trim().min(1).max(600)).max(20).default([]),
+  wordLimit: z.number().int().min(1).max(1000).optional(),
+  sourceIds: z.array(SourceIdSchema).default([]),
+});
+
+export type AssessmentItem = z.infer<typeof AssessmentItemSchema>;
+
+// ---------------------------------------------------------------------------
+// Evidence, beliefs and profile
+// ---------------------------------------------------------------------------
+
+export const EvidenceKindSchema = z.enum([
+  "attempt",
+  "assumption_correction",
+  "verification_probe",
+  "review",
+  "learner_report",
+]);
+
+export const EvidenceDirectionSchema = z.enum(["supports", "contradicts", "mixed", "neutral"]);
+
+export const EvidenceSchema = z.object({
+  version: contractVersion,
+  id: EvidenceIdSchema,
+  sessionId: SessionIdSchema,
+  conceptId: ConceptIdSchema,
+  capability: CapabilitySchema,
+  kind: EvidenceKindSchema,
+  direction: EvidenceDirectionSchema,
+  strength: z.number().min(0).max(1),
+  summary: z.string().trim().min(1).max(1000),
+  sourceAttemptId: AttemptIdSchema.optional(),
+  sourceAssumptionId: AssumptionIdSchema.optional(),
+  observedAt: IsoDateTimeSchema,
+});
+
+export type Evidence = z.infer<typeof EvidenceSchema>;
+
+export const BeliefStatusSchema = z.enum([
+  "held",
+  "likely",
+  "fragile",
+  "gap",
+  "conflict",
+  "unknown",
+]);
+
+export const BeliefSchema = z.object({
+  version: contractVersion,
+  id: BeliefIdSchema,
+  conceptId: ConceptIdSchema,
+  capability: CapabilitySchema,
+  status: BeliefStatusSchema,
+  confidence: z.number().min(0).max(1),
+  evidenceIds: z.array(EvidenceIdSchema).default([]),
+  updatedAt: IsoDateTimeSchema,
+  note: z.string().trim().max(1000).optional(),
+});
+
+export type Belief = z.infer<typeof BeliefSchema>;
+
+export const HypothesisKindSchema = z.enum([
+  "likely_gap",
+  "fragile_success",
+  "high_confidence_error",
+  "possible_lucky_guess",
+  "extension_gap",
+  "inconsistent_evidence",
+  "retention_decay",
+]);
+
+export const HypothesisSchema = z.object({
+  version: contractVersion,
+  id: HypothesisIdSchema,
+  sessionId: SessionIdSchema,
+  conceptId: ConceptIdSchema,
+  capability: CapabilitySchema.optional(),
+  kind: HypothesisKindSchema,
+  summary: z.string().trim().min(1).max(800),
+  confidence: z.number().min(0).max(1),
+  evidenceIds: z.array(EvidenceIdSchema).min(1),
+  alternatives: z.array(z.string().trim().min(1).max(600)).min(1).max(6),
+  disambiguator: z.string().trim().min(1).max(600),
+  createdAt: IsoDateTimeSchema,
+});
+
+export type Hypothesis = z.infer<typeof HypothesisSchema>;
+
+export const ProfileSchema = z.object({
+  version: contractVersion,
+  sessionId: SessionIdSchema,
+  generatedAt: IsoDateTimeSchema,
+  beliefs: z.array(BeliefSchema),
+  hypotheses: z.array(HypothesisSchema),
+  unknowns: z.array(z.string().trim().min(1).max(400)).default([]),
+});
+
+export type Profile = z.infer<typeof ProfileSchema>;
+
+// ---------------------------------------------------------------------------
+// Assumptions
+// ---------------------------------------------------------------------------
+
+export const AssumptionResponseSchema = z.enum([
+  "right",
+  "partly",
+  "wrong",
+  "something_else",
+  "skipped",
+]);
+
+export const AssumptionSchema = z.object({
+  version: contractVersion,
+  id: AssumptionIdSchema,
+  sessionId: SessionIdSchema,
+  statement: z.string().trim().min(1).max(1200),
+  metacognitiveQuestion: z.string().trim().min(1).max(600),
+  evidenceIds: z.array(EvidenceIdSchema).min(2).max(6),
+  alternatives: z.array(z.string().trim().min(1).max(600)).min(1).max(6),
+  response: AssumptionResponseSchema.optional(),
+  responseText: z.string().trim().max(2000).optional(),
+  responseAt: IsoDateTimeSchema.optional(),
+  createdAt: IsoDateTimeSchema,
+});
+
+export type Assumption = z.infer<typeof AssumptionSchema>;
+
+// ---------------------------------------------------------------------------
+// Path
+// ---------------------------------------------------------------------------
+
+export const PathNodeKindSchema = z.enum(["critical", "verify", "optional"]);
+export const PathNodeStatusSchema = z.enum([
+  "locked",
+  "pending",
+  "current",
+  "cleared",
+  "needs_refresh",
+  "skipped_unverified",
+]);
+
+export const PathNodeSchema = z.object({
+  id: NodeIdSchema,
+  conceptId: ConceptIdSchema,
+  kind: PathNodeKindSchema,
+  status: PathNodeStatusSchema,
+  targetTier: z.number().int().min(1).max(6),
+  reason: z.string().trim().min(1).max(800),
+  activityTypes: z.array(ItemTypeSchema).default([]),
+});
+
+export type PathNode = z.infer<typeof PathNodeSchema>;
+
+export const LearningPathSchema = z.object({
+  version: contractVersion,
+  sessionId: SessionIdSchema,
+  revision: z.number().int().nonnegative(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+  nodes: z.array(PathNodeSchema).min(1),
+  rationale: z.string().trim().max(2000).optional(),
+});
+
+export type LearningPath = z.infer<typeof LearningPathSchema>;
+
+// ---------------------------------------------------------------------------
+// Artifacts
+// ---------------------------------------------------------------------------
+
+export const ArtifactStatusSchema = z.enum(["candidate", "verified", "failed", "fallback"]);
+
+export const ArtifactSpecSchema = z.object({
+  version: contractVersion,
+  id: ArtifactIdSchema,
+  conceptIds: z.array(ConceptIdSchema).min(1),
+  title: z.string().trim().min(1).max(200),
+  brief: z.string().trim().min(1).max(12_000),
+  controls: z.array(
+    z.object({
+      name: z.string().min(1),
+      label: z.string().min(1),
+      kind: z.enum(["range", "toggle", "select", "button"]),
+    }),
+  ),
+  successCriteria: z.array(z.string().trim().min(1).max(600)).min(1),
+  status: ArtifactStatusSchema,
+  htmlHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  createdAt: IsoDateTimeSchema,
+});
+
+export type ArtifactSpec = z.infer<typeof ArtifactSpecSchema>;
+
+// ---------------------------------------------------------------------------
+// Session events
+// ---------------------------------------------------------------------------
+
+const eventBase = {
+  version: contractVersion,
+  id: EventIdSchema,
+  sessionId: SessionIdSchema,
+  seq: z.number().int().nonnegative(),
+  at: IsoDateTimeSchema,
+};
+
+const event = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
+  z.object({
+    ...eventBase,
+    type: z.literal(type),
+    payload,
+  });
+
+export const SessionEventSchema = z.discriminatedUnion("type", [
+  event(
+    "session.created",
+    z.object({
+      title: z.string().min(1),
+      topic: z.string().min(1),
+      memoryPolicy: MemoryPolicySchema,
+    }),
+  ),
+  event("session.renamed", z.object({ title: z.string().min(1).max(200) })),
+  event("session.archived", z.object({ reason: z.string().max(400).optional() })),
+  event("session.resumed", z.object({ fromPhase: SessionPhaseSchema })),
+  event("scope.accepted", z.object({ scope: ScopeSchema })),
+  event("scope.refused", z.object({ reason: z.string().max(800) })),
+  event(
+    "diagnostic.started",
+    z.object({
+      blueprintId: z.string().min(1),
+      budgetSeconds: z.number().int().min(300).max(1200),
+      plannedItemCount: z.number().int().nonnegative(),
+    }),
+  ),
+  event("attempt.recorded", z.object({ attempt: AttemptSchema })),
+  event(
+    "diagnostic.completed",
+    z.object({
+      reason: z.enum(["timeout", "finished", "blueprint_exhausted", "skip_limit"]),
+      answeredCount: z.number().int().nonnegative(),
+      unansweredCount: z.number().int().nonnegative(),
+    }),
+  ),
+  event("profile.generated", z.object({ profile: ProfileSchema })),
+  event(
+    "assumption.presented",
+    z.object({ assumption: AssumptionSchema }),
+  ),
+  event(
+    "assumption.answered",
+    z.object({
+      assumptionId: AssumptionIdSchema,
+      response: AssumptionResponseSchema,
+      responseText: z.string().max(2000).optional(),
+    }),
+  ),
+  event("path.updated", z.object({ path: LearningPathSchema, reason: z.string().max(1200) })),
+  event(
+    "lesson.step.started",
+    z.object({ nodeId: NodeIdSchema, artifactId: ArtifactIdSchema.optional() }),
+  ),
+  event(
+    "lesson.step.completed",
+    z.object({ nodeId: NodeIdSchema, evidenceIds: z.array(EvidenceIdSchema).default([]) }),
+  ),
+  event(
+    "final.completed",
+    z.object({
+      passed: z.boolean(),
+      clearedNodeIds: z.array(NodeIdSchema),
+      reopenedNodeIds: z.array(NodeIdSchema),
+    }),
+  ),
+  event(
+    "session.completed",
+    z.object({
+      outcome: z.enum(["passed", "completed_with_gaps", "ended_early"]),
+      summary: z.string().max(2000).optional(),
+    }),
+  ),
+]);
+
+export type SessionEvent = z.infer<typeof SessionEventSchema>;
+export type SessionEventType = SessionEvent["type"];
