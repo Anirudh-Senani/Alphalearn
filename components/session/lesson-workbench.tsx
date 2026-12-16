@@ -37,6 +37,7 @@ export function LessonWorkbench({
   position,
   requiredTotal,
   cleared,
+  questLabel,
 }: {
   sessionId: string;
   node: PathNode;
@@ -46,6 +47,7 @@ export function LessonWorkbench({
   position: number;
   requiredTotal: number;
   cleared: number;
+  questLabel?: string;
 }) {
   const router = useRouter();
   const [check, setCheck] = useState<LessonCheckView | null>(lesson.check);
@@ -113,7 +115,7 @@ export function LessonWorkbench({
             <h2 className="serif-title mt-1.5 text-2xl">{node.label}</h2>
           </div>
           <span className="mono-label text-ink-faint tabular-nums">
-            {cleared} of {requiredTotal} required cleared
+            {questLabel ? `Side quest · ${questLabel}` : `${cleared} of ${requiredTotal} required cleared`}
           </span>
         </div>
 

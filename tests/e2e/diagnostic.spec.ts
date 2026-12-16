@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
@@ -638,6 +638,58 @@ test("runs a timed final review, grades the written answer and passes", async ({
     .map((line) => JSON.parse(line) as { type: string; payload: { passed?: boolean } })
     .find((event) => event.type === "final.completed");
   expect(completed?.payload.passed).toBe(true);
+
+  // The report is also written to disk, then exploration opens.
+  const reportRaw = await readFile(
+    path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "report.md"),
+    "utf8",
+  );
+  expect(reportRaw).toContain("## Profile, before and after");
+  expect(reportRaw).toContain("## Nodes and final evidence");
+  expect(reportRaw).toContain("The update rule");
+
+  await expect(page.getByText("Final review passed")).toBeVisible();
+  await page.getByRole("button", { name: "Choose what comes next" }).click();
+  await expect(page.getByRole("heading", { name: "Explore", level: 2 })).toBeVisible();
+
+  // Open the deeper side quest and clear it with the same mock lesson.
+  await page.getByRole("button", { name: "Open the deeper side quest" }).click();
+  await expect(page.getByText("Velocity carries across steps")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Deeper: The update rule")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(page.getByText("That check passed")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("Side quest cleared: Go deeper")).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Complete the session" }).click();
+  await expect(page.getByRole("heading", { name: "Complete", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("Completed", { exact: true }).first(),
+  ).toBeVisible();
+
+  // Review reminders live on Home only, after the seven-day interval.
+  const manifestPath = path.join(
+    process.cwd(),
+    ".tmp-e2e",
+    "sessions",
+    sessionId,
+    "session.json",
+  );
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+    updatedAt: string;
+    lastActivityAt: string;
+  };
+  const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+  manifest.updatedAt = eightDaysAgo;
+  manifest.lastActivityAt = eightDaysAgo;
+  await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
+
+  await page.goto("/");
+  await expect(page.getByText("Reviews due", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Gradient descent with momentum/ }).first(),
+  ).toBeVisible();
 });
 
 test("reopens only the failed node and returns to learn", async ({ page }) => {

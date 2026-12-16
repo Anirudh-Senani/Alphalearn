@@ -100,7 +100,9 @@ export async function startLesson(
   const store = getSessionStore();
   const session = await store.getSession(sessionId);
   if (!session) throw new Error("Unknown session.");
-  if (session.phase !== "learn") throw new Error("The session is not at the lesson step.");
+  if (session.phase !== "learn" && session.phase !== "explore") {
+    throw new Error("The session is not at a lesson step.");
+  }
 
   const events = await store.readEvents(sessionId);
   const path = latestPath(events);
@@ -172,7 +174,9 @@ export async function answerLessonCheck(
   const store = getSessionStore();
   const session = await store.getSession(sessionId);
   if (!session) throw new Error("Unknown session.");
-  if (session.phase !== "learn") throw new Error("The session is not at the lesson step.");
+  if (session.phase !== "learn" && session.phase !== "explore") {
+    throw new Error("The session is not at a lesson step.");
+  }
 
   const events = await store.readEvents(sessionId);
   const path = latestPath(events);

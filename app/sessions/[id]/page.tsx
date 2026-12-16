@@ -6,12 +6,14 @@ import { PhaseRail } from "@/components/session/phase-rail";
 import { DiagnosticStart } from "@/components/session/diagnostic-start";
 import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagnostic-summary";
 import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
+import { ExploreWorkbench } from "@/components/session/explore-workbench";
 import { FinalFailed } from "@/components/session/final-failed";
 import { FinalStart } from "@/components/session/final-start";
 import { FinalWorkbench } from "@/components/session/final-workbench";
 import { LessonStart } from "@/components/session/lesson-start";
 import { LessonWorkbench, type LessonArtifactView } from "@/components/session/lesson-workbench";
 import { ProfileStart } from "@/components/session/profile-start";
+import { ReportSummary } from "@/components/session/report-summary";
 import { ProfileWorkbench } from "@/components/session/profile-workbench";
 import { PathStart } from "@/components/session/path-start";
 import { PathWorkbench } from "@/components/session/path-workbench";
@@ -21,10 +23,14 @@ import { FINAL_MIN_SECONDS, type Scope } from "@/lib/domain/schemas";
 import { finalBudgetForPath } from "@/lib/final/rules";
 import { publicItemView } from "@/lib/diagnostic/view";
 import { diffPaths } from "@/lib/path/diff";
+import { shortDate } from "@/lib/format/time";
+import { reviewDueAt } from "@/lib/review/schedule";
 import { answeredAssumption } from "@/lib/profile/state";
 import { toLessonView } from "@/lib/lesson/view";
 import { loadDiagnostic } from "@/lib/server/diagnostic";
 import { loadFinal } from "@/lib/server/final";
+import { loadExplore } from "@/lib/server/explore";
+import { loadReport } from "@/lib/server/report";
 import { loadLearn } from "@/lib/server/lesson";
 import { loadPath } from "@/lib/server/path";
 import { loadProfile } from "@/lib/server/profile";
@@ -49,7 +55,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     session.phase === "diagnostic" ||
     session.phase === "plan" ||
     session.phase === "learn" ||
-    session.phase === "final"
+    session.phase === "final" ||
+    session.phase === "explore"
       ? (await providerOverview(getSettingsStore(), await getSecretStore())).configured
       : false;
 
@@ -89,6 +96,18 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     ? learnLoaded.path.nodes.findIndex((node) => node.id === learnLoaded.node!.id) + 1
     : 0;
   const finalLoaded = session.phase === "final" ? await loadFinal(session.id) : null;
+  const reportLoaded =
+    session.phase === "report" || session.phase === "explore" || session.phase === "complete"
+      ? await loadReport(session.id)
+      : null;
+  const exploreLoaded = session.phase === "explore" ? await loadExplore(session.id) : null;
+  const questView = exploreLoaded?.active?.lesson
+    ? toLessonView(exploreLoaded.active.lesson)
+    : null;
+  const questPosition =
+    exploreLoaded?.active && exploreLoaded.path
+      ? exploreLoaded.path.nodes.findIndex((node) => node.id === exploreLoaded.active!.node.id) + 1
+      : 0;
   const finalRequired =
     finalLoaded?.path?.nodes.filter((node) => node.kind !== "optional") ?? [];
   const finalNodes = finalRequired.map((node) => ({
@@ -119,6 +138,16 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         objective: learnLoaded.artifact.outcome.brief.objective,
         causalClaim: learnLoaded.artifact.outcome.brief.causalClaim,
         predictionQuestion: learnLoaded.artifact.outcome.brief.predictionQuestion,
+      }
+    : null;
+  const questArtifact: LessonArtifactView | null = exploreLoaded?.active?.artifact
+    ? {
+        key: exploreLoaded.active.artifact.outcome.key,
+        status: exploreLoaded.active.artifact.outcome.status,
+        title: exploreLoaded.active.artifact.outcome.brief.concept,
+        objective: exploreLoaded.active.artifact.outcome.brief.objective,
+        causalClaim: exploreLoaded.active.artifact.outcome.brief.causalClaim,
+        predictionQuestion: exploreLoaded.active.artifact.outcome.brief.predictionQuestion,
       }
     : null;
 
@@ -256,6 +285,138 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               }
             />
           )
+        ) : session.phase === "complete" && reportLoaded ? (
+          <section className="quiet-panel p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <div>
+                <p className="mono-label">Phase</p>
+                <h2 className="serif-title mt-1.5 text-2xl">Complete</h2>
+              </div>
+              <span className="inline-flex items-center rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-success">
+                Completed
+              </span>
+            </div>
+            <h3 className="mt-4 text-lg leading-snug text-ink">{session.title}</h3>
+            {acceptedScope?.goal ? (
+              <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-muted">
+                {acceptedScope.goal}
+              </p>
+            ) : null}
+            <dl className="mt-5 grid gap-3 border-t border-border pt-4 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="mono-label">Nodes held</dt>
+                <dd className="mt-1 font-mono text-xl tabular-nums text-ink">
+                  {reportLoaded.report.nodes.filter((node) => node.held).length} /{" "}
+                  {reportLoaded.report.nodes.length}
+                </dd>
+              </div>
+              <div>
+                <dt className="mono-label">Evidence</dt>
+                <dd className="mt-1 font-mono text-xl tabular-nums text-ink">
+                  {reportLoaded.report.evidence.length}
+                </dd>
+              </div>
+              <div>
+                <dt className="mono-label">Review due</dt>
+                <dd className="mt-1 text-sm text-ink-muted">
+                  {shortDate(reviewDueAt(session.updatedAt))}{" "}
+                  · seven days after completion, surfaced on Home only.
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+              <Link
+                href="/"
+                className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25"
+              >
+                Back to Home
+              </Link>
+              <span className="font-mono text-[0.6875rem] text-ink-faint">
+                Report kept at sessions/{session.id}/report.md
+              </span>
+            </div>
+          </section>
+        ) : session.phase === "explore" && exploreLoaded ? (
+          exploreLoaded.active && questView ? (
+            <LessonWorkbench
+              key={`${exploreLoaded.active.node.id}:${questView.packageAt}`}
+              sessionId={session.id}
+              node={exploreLoaded.active.node}
+              lesson={questView}
+              artifact={questArtifact}
+              providerReady={providerReady}
+              position={questPosition}
+              requiredTotal={exploreLoaded.path.nodes.length}
+              cleared={exploreLoaded.path.nodes.filter((node) => node.status === "cleared").length}
+              questLabel={exploreLoaded.active.kind}
+            />
+          ) : exploreLoaded.active ? (
+            <LessonStart
+              sessionId={session.id}
+              node={exploreLoaded.active.node}
+              providerReady={providerReady}
+              position={questPosition}
+              requiredTotal={exploreLoaded.path.nodes.length}
+              cleared={exploreLoaded.path.nodes.filter((node) => node.status === "cleared").length}
+              questLabel={exploreLoaded.active.kind}
+            />
+          ) : (
+            <ExploreWorkbench
+              sessionId={session.id}
+              topic={session.topic}
+              goal={acceptedScope?.goal ?? session.goal ?? null}
+              offers={exploreLoaded.offers}
+              history={exploreLoaded.quests.map((quest) => ({
+                kind: quest.kind,
+                label: quest.node.label,
+                status: quest.node.status,
+              }))}
+              lastCleared={
+                exploreLoaded.lastCleared
+                  ? {
+                      kind: exploreLoaded.lastCleared.kind,
+                      label: exploreLoaded.lastCleared.node.label,
+                      status: exploreLoaded.lastCleared.node.status,
+                    }
+                  : null
+              }
+              reportFile={`sessions/${session.id}/report.md`}
+            />
+          )
+        ) : session.phase === "report" && reportLoaded ? (
+          <ReportSummary
+            sessionId={session.id}
+            title={reportLoaded.report.session.title}
+            goal={reportLoaded.report.scope?.goal ?? null}
+            passed={reportLoaded.report.passed}
+            completedAt={reportLoaded.report.completedAt}
+            nodes={reportLoaded.report.nodes.map((node) => ({
+              nodeId: node.nodeId,
+              label: node.label,
+              targetTier: node.targetTier,
+              held: node.held,
+              atTarget: node.atTarget,
+              applied: node.applied,
+              misconceptions: node.misconceptions,
+              items: node.items.map((item) => ({
+                itemId: item.itemId,
+                tier: item.tier,
+                capability: item.capability,
+                type: item.type,
+                status: item.status,
+                misconception: item.misconception,
+              })),
+            }))}
+            shifts={reportLoaded.report.shifts}
+            uncertainties={reportLoaded.report.uncertainties.map((uncertainty) => ({
+              summary: uncertainty.summary,
+              confidence: uncertainty.confidence,
+              disambiguator: uncertainty.disambiguator,
+            }))}
+            unknowns={reportLoaded.report.unknowns}
+            evidenceCount={reportLoaded.report.evidence.length}
+            reportFile={`sessions/${session.id}/report.md`}
+          />
         ) : session.phase === "final" && finalLoaded ? (
           finalLoaded.record.completed ? (
             finalLoaded.record.completed.passed ? (

@@ -5,6 +5,7 @@ import { PHASE_LABELS, phaseProgress } from "@/lib/domain/phases";
 import type { SessionManifest } from "@/lib/domain/schemas";
 import { sessionStatusLabel } from "@/lib/format/session";
 import { relativeTime, shortDate } from "@/lib/format/time";
+import { isReviewDue } from "@/lib/review/schedule";
 import { getSessionStore } from "@/lib/server/store";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export default async function Home() {
   const active = sessions.filter((session) => session.status === "active");
   const completed = sessions.filter((session) => session.status === "complete");
   const current = active[0];
+  const reviewsDue = completed.filter((session) => isReviewDue(session.updatedAt));
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
@@ -28,6 +30,32 @@ export default async function Home() {
           {active.length} open · {completed.length} completed
         </span>
       </header>
+
+      {reviewsDue.length > 0 ? (
+        <section className="mt-8 rounded-md border border-warning/40 bg-warning/5 p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="mono-label text-warning">Reviews due</h2>
+            <span className="font-mono text-[0.6875rem] text-ink-faint">
+              7 days after completion
+            </span>
+          </div>
+          <ul className="mt-2 divide-y divide-border/70">
+            {reviewsDue.map((session) => (
+              <li key={session.id}>
+                <Link
+                  href={`/sessions/${session.id}`}
+                  className="flex items-baseline justify-between gap-4 py-2 text-sm text-ink transition-colors hover:text-accent"
+                >
+                  <span className="min-w-0 truncate">{session.title}</span>
+                  <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">
+                    completed {relativeTime(session.updatedAt)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {current ? (
         <ContinueCard session={current} />
@@ -70,6 +98,7 @@ export default async function Home() {
                     <span className="mt-0.5 block text-xs text-ink-faint">
                       {sessionStatusLabel(session)} ·{" "}
                       {session.status === "complete" ? 100 : phaseProgress(session.phase)}%
+                      {reviewsDue.some((due) => due.id === session.id) ? " · review due" : ""}
                     </span>
                   </span>
                   <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">

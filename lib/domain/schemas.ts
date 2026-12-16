@@ -706,6 +706,13 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   event("session.renamed", z.object({ title: z.string().min(1).max(200) })),
   event("session.archived", z.object({ reason: z.string().max(400).optional() })),
   event("session.resumed", z.object({ fromPhase: SessionPhaseSchema })),
+  event(
+    "session.linked",
+    z.object({
+      parentSessionId: SessionIdSchema,
+      kind: z.enum(["related_goal"]),
+    }),
+  ),
   event("scope.proposed", z.object({ scope: ScopeSchema })),
   event("scope.accepted", z.object({ scope: ScopeSchema })),
   event("scope.refused", z.object({ reason: z.string().max(800) })),
@@ -798,6 +805,13 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
       passed: z.boolean(),
       clearedNodeIds: z.array(NodeIdSchema),
       reopenedNodeIds: z.array(NodeIdSchema),
+    }),
+  ),
+  event(
+    "explore.quest",
+    z.object({
+      kind: z.enum(["deeper", "broader", "applied"]),
+      nodeId: NodeIdSchema,
     }),
   ),
   event(
