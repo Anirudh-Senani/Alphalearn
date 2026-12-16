@@ -47,6 +47,9 @@ export interface ProfileInput {
   blueprint: DiagnosticBlueprint;
   attempts: Attempt[];
   evidence: Evidence[];
+  /** Items outside the diagnostic, such as lesson checks and final-review items. */
+  extraItems?: AssessmentItem[];
+  extraAttempts?: Attempt[];
   now: string;
   generateId: (prefix: IdPrefix) => string;
 }
@@ -62,13 +65,16 @@ export function evidenceFromAttempts(input: {
   scope: Scope;
   attempts: Attempt[];
   existing: Evidence[];
+  extraItems?: AssessmentItem[];
   now: string;
   generateId: (prefix: IdPrefix) => string;
 }): Evidence[] {
   const existingSources = new Set(
     input.existing.map((evidence) => evidence.sourceAttemptId).filter(Boolean),
   );
-  const items = new Map(input.blueprint.items.map((item) => [item.id, item]));
+  const items = new Map(
+    [...input.blueprint.items, ...(input.extraItems ?? [])].map((item) => [item.id, item]),
+  );
   const strands = new Map(input.scope.strands.map((strand) => [strand.id, strand]));
   const evidence: Evidence[] = [];
 
@@ -105,6 +111,7 @@ export function inferProfile(input: ProfileInput): ProfileResult {
     scope: input.scope,
     attempts: input.attempts,
     existing: input.evidence,
+    extraItems: input.extraItems,
     now: input.now,
     generateId: input.generateId,
   });
@@ -160,11 +167,13 @@ export function inferProfile(input: ProfileInput): ProfileResult {
 }
 
 function observationsFrom(input: ProfileInput): Observation[] {
-  const items = new Map(input.blueprint.items.map((item) => [item.id, item]));
+  const items = new Map(
+    [...input.blueprint.items, ...(input.extraItems ?? [])].map((item) => [item.id, item]),
+  );
   const strands = new Map(input.scope.strands.map((strand) => [strand.id, strand]));
   const observations: Observation[] = [];
 
-  for (const attempt of input.attempts) {
+  for (const attempt of [...input.attempts, ...(input.extraAttempts ?? [])]) {
     if (!attempt.grading) continue;
     if (attempt.grading.status === "ungraded") continue;
     if (attempt.answer.kind === "unanswered" || attempt.telemetry.skipped) continue;

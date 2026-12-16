@@ -623,6 +623,39 @@ export const ArtifactSpecSchema = z.object({
 export type ArtifactSpec = z.infer<typeof ArtifactSpecSchema>;
 
 // ---------------------------------------------------------------------------
+// Lessons
+// ---------------------------------------------------------------------------
+
+export const LessonReadingSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  paragraphs: z.array(z.string().trim().min(1).max(2000)).min(2).max(4),
+  keyPoints: z.array(z.string().trim().min(1).max(400)).min(2).max(4),
+});
+
+export type LessonReading = z.infer<typeof LessonReadingSchema>;
+
+export const LessonCheckSchema = z.object({
+  item: AssessmentItemSchema,
+  /** Shown after the learner answers, never before. */
+  explanation: z.string().trim().min(1).max(900),
+});
+
+export type LessonCheck = z.infer<typeof LessonCheckSchema>;
+
+export const LessonPackageSchema = z.object({
+  version: contractVersion,
+  nodeId: NodeIdSchema,
+  reading: LessonReadingSchema,
+  checks: z.array(LessonCheckSchema).min(1).max(3),
+  /** Shown after a miss, in place of repeating the whole reading. */
+  repair: z.string().trim().min(1).max(1500),
+  createdAt: IsoDateTimeSchema,
+  model: z.string().min(1).max(200),
+});
+
+export type LessonPackage = z.infer<typeof LessonPackageSchema>;
+
+// ---------------------------------------------------------------------------
 // Session events
 // ---------------------------------------------------------------------------
 
@@ -709,6 +742,15 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   event(
     "lesson.step.started",
     z.object({ nodeId: NodeIdSchema, artifactId: ArtifactIdSchema.optional() }),
+  ),
+  event("lesson.package", z.object({ nodeId: NodeIdSchema, lesson: LessonPackageSchema })),
+  event(
+    "lesson.check.answered",
+    z.object({
+      nodeId: NodeIdSchema,
+      check: LessonCheckSchema,
+      attempt: AttemptSchema,
+    }),
   ),
   event(
     "lesson.step.completed",
