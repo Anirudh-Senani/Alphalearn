@@ -281,8 +281,9 @@ Interactive teaching artifacts are generated per concept, then verified.
    available; structural overflow checks run regardless.
 6. Failures return exact feedback to the builder. After the attempt cap, the app falls back to a
    safe static diagram plus prose. Untested artifacts are never shown.
-7. Verified artifacts are cached by content hash with brief, probe results, screenshots, model and
-   prompt versions. A report/regenerate control triggers a fresh attempt.
+7. Verified artifacts are cached under a stable key derived from the brief, model and prompt
+   versions, with the document hash, probe results, screenshots and attempt log stored alongside.
+   A report/regenerate control reuses the brief and triggers a fresh build.
 
 The artifact is a teaching instrument, not the grader. Interaction events can become evidence,
 but correctness is decided by the host.

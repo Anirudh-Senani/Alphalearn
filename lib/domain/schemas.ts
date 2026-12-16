@@ -698,6 +698,15 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   ),
   event("path.updated", z.object({ path: LearningPathSchema, reason: z.string().max(1200) })),
   event(
+    "artifact.forged",
+    z.object({
+      nodeId: NodeIdSchema,
+      key: z.string().regex(/^[a-f0-9]{64}$/),
+      artifact: ArtifactSpecSchema,
+      attempts: z.number().int().min(1).max(5),
+    }),
+  ),
+  event(
     "lesson.step.started",
     z.object({ nodeId: NodeIdSchema, artifactId: ArtifactIdSchema.optional() }),
   ),
