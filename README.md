@@ -16,8 +16,9 @@ progression.
 
 Working through the loop. The local store, two-pane shell, provider settings with
 keychain-backed secrets, spend budgets, topic scoping, the timed adaptive diagnostic, the
-evidence-based profile and the first calibration checkpoint are implemented. Path planning,
-lessons and the final review are next.
+evidence-based profile, the first calibration checkpoint and a goal-conditioned path with a
+visible diff are implemented. Lesson steps and their verified artifacts, the final review and
+the report are next.
 
 ## Documents
 

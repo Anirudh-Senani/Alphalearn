@@ -8,12 +8,16 @@ import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagn
 import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
 import { ProfileStart } from "@/components/session/profile-start";
 import { ProfileWorkbench } from "@/components/session/profile-workbench";
+import { PathStart } from "@/components/session/path-start";
+import { PathWorkbench } from "@/components/session/path-workbench";
 import { ScopeWorkbench } from "@/components/session/scope-workbench";
 import { PHASE_DESCRIPTIONS, PHASE_LABELS, nextPhases } from "@/lib/domain/phases";
 import type { Scope } from "@/lib/domain/schemas";
 import { publicItemView } from "@/lib/diagnostic/view";
+import { diffPaths } from "@/lib/path/diff";
 import { answeredAssumption } from "@/lib/profile/state";
 import { loadDiagnostic } from "@/lib/server/diagnostic";
+import { loadPath } from "@/lib/server/path";
 import { loadProfile } from "@/lib/server/profile";
 import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
@@ -32,7 +36,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   const latestProposal = findLatestProposal(events);
   const providerReady =
-    session.phase === "scope" || session.phase === "diagnostic"
+    session.phase === "scope" || session.phase === "diagnostic" || session.phase === "plan"
       ? (await providerOverview(getSettingsStore(), await getSecretStore())).configured
       : false;
 
@@ -58,6 +62,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ? await loadProfile(session.id)
       : null;
   const acceptedScope = findAcceptedScope(events);
+
+  const pathLoaded = session.phase === "plan" ? await loadPath(session.id) : null;
+  const pathDiff =
+    pathLoaded?.path && pathLoaded.previous
+      ? diffPaths(pathLoaded.previous, pathLoaded.path)
+      : null;
+  const pathReason = findPathReason(events);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
@@ -145,6 +156,21 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           ) : (
             <ProfileStart sessionId={session.id} />
           )
+        ) : session.phase === "plan" && pathLoaded ? (
+          pathLoaded.path ? (
+            <PathWorkbench
+              sessionId={session.id}
+              path={pathLoaded.path}
+              diff={pathDiff}
+              reason={pathReason}
+            />
+          ) : (
+            <PathStart
+              sessionId={session.id}
+              providerReady={providerReady}
+              criticalCount={null}
+            />
+          )
         ) : (
         <section className="quiet-panel p-6">
           <p className="mono-label">Phase</p>
@@ -219,6 +245,16 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </div>
     </div>
   );
+}
+
+function findPathReason(
+  events: Awaited<ReturnType<ReturnType<typeof getSessionStore>["readEvents"]>>,
+): string | null {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!;
+    if (event.type === "path.updated") return event.payload.reason;
+  }
+  return null;
 }
 
 function findAcceptedScope(

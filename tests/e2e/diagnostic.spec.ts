@@ -81,6 +81,27 @@ test.beforeAll(async () => {
       let content: string;
       if (body.includes("You author the items")) {
         content = JSON.stringify(blueprintProposal);
+      } else if (body.includes("You design the smallest goal-conditioned learning path")) {
+        content = JSON.stringify({
+          nodes: [
+            {
+              strandId: "strand_1",
+              kind: "critical",
+              targetTier: 3,
+              reason: "Two independent misses on the update rule left a gap the goal depends on.",
+              requiresStrandIds: [],
+              activityTypes: ["mcq", "written"],
+            },
+            {
+              strandId: "strand_3",
+              kind: "verify",
+              targetTier: 3,
+              reason: "The beta evidence is thin, so one probe settles it.",
+              requiresStrandIds: ["strand_1"],
+              activityTypes: ["numeric"],
+            },
+          ],
+        });
       } else if (body.includes("You grade one short written answer")) {
         content = JSON.stringify({
           criterionScores: [
@@ -254,6 +275,18 @@ test("turns a repeated miss into a calibration checkpoint before planning", asyn
 
   await page.getByRole("button", { name: "Build the path" }).click();
   await expect(page.getByRole("heading", { name: "Path", level: 2 })).toBeVisible();
+
+  // The path opens with the planner's nodes plus the unproven strand the host adds.
+  await page.getByRole("button", { name: "Build the path" }).click();
+  await expect(page.getByText("Revision 1")).toBeVisible();
+  await expect(page.getByText("The update rule", { exact: true })).toBeVisible();
+  await expect(page.getByText("Why it helps", { exact: true })).toBeVisible();
+  await expect(page.getByText("Choosing beta", { exact: true })).toBeVisible();
+  await expect(page.getByText("Two independent misses on the update rule")).toBeVisible();
+  await expect(page.getByText("3 nodes")).toBeVisible();
+
+  await page.getByRole("button", { name: "Start learning" }).click();
+  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
 });
 
 test("never exposes answer keys in the timed page", async ({ page }) => {

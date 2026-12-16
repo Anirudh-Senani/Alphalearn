@@ -166,6 +166,7 @@ describe("path", () => {
         {
           id: "nod_update",
           conceptId: "cpt_momentum",
+          label: "Momentum update",
           kind: "critical",
           status: "current",
           targetTier: 4,
@@ -174,6 +175,7 @@ describe("path", () => {
         {
           id: "nod_nag",
           conceptId: "cpt_nesterov",
+          label: "Nesterov momentum",
           kind: "optional",
           status: "locked",
           targetTier: 3,

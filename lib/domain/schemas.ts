@@ -303,6 +303,7 @@ export const AttemptSchema = z.object({
 export type Attempt = z.infer<typeof AttemptSchema>;
 
 export const ItemTypeSchema = z.enum(["mcq", "written", "numeric", "matching", "code_completion"]);
+export type ItemType = z.infer<typeof ItemTypeSchema>;
 
 export const ItemOptionSchema = z.object({
   id: z.string().min(1),
@@ -517,6 +518,8 @@ export type Assumption = z.infer<typeof AssumptionSchema>;
 // ---------------------------------------------------------------------------
 
 export const PathNodeKindSchema = z.enum(["critical", "verify", "optional"]);
+export type PathNodeKind = z.infer<typeof PathNodeKindSchema>;
+
 export const PathNodeStatusSchema = z.enum([
   "locked",
   "pending",
@@ -525,28 +528,70 @@ export const PathNodeStatusSchema = z.enum([
   "needs_refresh",
   "skipped_unverified",
 ]);
+export type PathNodeStatus = z.infer<typeof PathNodeStatusSchema>;
 
 export const PathNodeSchema = z.object({
   id: NodeIdSchema,
   conceptId: ConceptIdSchema,
+  label: z.string().trim().min(1).max(200),
   kind: PathNodeKindSchema,
   status: PathNodeStatusSchema,
   targetTier: z.number().int().min(1).max(6),
   reason: z.string().trim().min(1).max(800),
   activityTypes: z.array(ItemTypeSchema).default([]),
+  /** Node ids that must be cleared before this one. */
+  requires: z.array(NodeIdSchema).default([]),
 });
 
 export type PathNode = z.infer<typeof PathNodeSchema>;
 
-export const LearningPathSchema = z.object({
-  version: contractVersion,
-  sessionId: SessionIdSchema,
-  revision: z.number().int().nonnegative(),
-  createdAt: IsoDateTimeSchema,
-  updatedAt: IsoDateTimeSchema,
-  nodes: z.array(PathNodeSchema).min(1),
-  rationale: z.string().trim().max(2000).optional(),
-});
+export const LearningPathSchema = z
+  .object({
+    version: contractVersion,
+    sessionId: SessionIdSchema,
+    revision: z.number().int().nonnegative(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+    nodes: z.array(PathNodeSchema).min(1),
+    rationale: z.string().trim().max(2000).optional(),
+  })
+  .superRefine((path, ctx) => {
+    const ids = new Set(path.nodes.map((node) => node.id));
+    for (const node of path.nodes) {
+      for (const required of node.requires) {
+        if (required === node.id) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["nodes"],
+            message: `Node ${node.id} requires itself.`,
+          });
+        } else if (!ids.has(required)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["nodes"],
+            message: `Node ${node.id} requires unknown node ${required}.`,
+          });
+        }
+      }
+    }
+
+    const visiting = new Set<string>();
+    const done = new Set<string>();
+    const byId = new Map(path.nodes.map((node) => [node.id, node]));
+    const visit = (id: string): boolean => {
+      if (done.has(id)) return false;
+      if (visiting.has(id)) return true;
+      visiting.add(id);
+      const node = byId.get(id);
+      const cyclic = (node?.requires ?? []).some((required) => visit(required));
+      visiting.delete(id);
+      done.add(id);
+      return cyclic;
+    };
+    if (path.nodes.some((node) => visit(node.id))) {
+      ctx.addIssue({ code: "custom", path: ["nodes"], message: "The path contains a cycle." });
+    }
+  });
 
 export type LearningPath = z.infer<typeof LearningPathSchema>;
 
