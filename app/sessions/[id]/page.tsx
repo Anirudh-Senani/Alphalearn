@@ -6,7 +6,9 @@ import { PhaseRail } from "@/components/session/phase-rail";
 import { DiagnosticStart } from "@/components/session/diagnostic-start";
 import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagnostic-summary";
 import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
-import { LearnSummary } from "@/components/session/learn-summary";
+import { FinalFailed } from "@/components/session/final-failed";
+import { FinalStart } from "@/components/session/final-start";
+import { FinalWorkbench } from "@/components/session/final-workbench";
 import { LessonStart } from "@/components/session/lesson-start";
 import { LessonWorkbench, type LessonArtifactView } from "@/components/session/lesson-workbench";
 import { ProfileStart } from "@/components/session/profile-start";
@@ -15,12 +17,14 @@ import { PathStart } from "@/components/session/path-start";
 import { PathWorkbench } from "@/components/session/path-workbench";
 import { ScopeWorkbench } from "@/components/session/scope-workbench";
 import { PHASE_DESCRIPTIONS, PHASE_LABELS, nextPhases } from "@/lib/domain/phases";
-import type { Scope } from "@/lib/domain/schemas";
+import { FINAL_MIN_SECONDS, type Scope } from "@/lib/domain/schemas";
+import { finalBudgetForPath } from "@/lib/final/rules";
 import { publicItemView } from "@/lib/diagnostic/view";
 import { diffPaths } from "@/lib/path/diff";
 import { answeredAssumption } from "@/lib/profile/state";
 import { toLessonView } from "@/lib/lesson/view";
 import { loadDiagnostic } from "@/lib/server/diagnostic";
+import { loadFinal } from "@/lib/server/final";
 import { loadLearn } from "@/lib/server/lesson";
 import { loadPath } from "@/lib/server/path";
 import { loadProfile } from "@/lib/server/profile";
@@ -44,7 +48,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     session.phase === "scope" ||
     session.phase === "diagnostic" ||
     session.phase === "plan" ||
-    session.phase === "learn"
+    session.phase === "learn" ||
+    session.phase === "final"
       ? (await providerOverview(getSettingsStore(), await getSecretStore())).configured
       : false;
 
@@ -83,6 +88,29 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const lessonPosition = learnLoaded?.path && learnLoaded.node
     ? learnLoaded.path.nodes.findIndex((node) => node.id === learnLoaded.node!.id) + 1
     : 0;
+  const finalLoaded = session.phase === "final" ? await loadFinal(session.id) : null;
+  const finalRequired =
+    finalLoaded?.path?.nodes.filter((node) => node.kind !== "optional") ?? [];
+  const finalNodes = finalRequired.map((node) => ({
+    id: node.id,
+    label: node.label,
+    targetTier: node.targetTier,
+    kind: node.kind as "critical" | "verify" | "optional",
+  }));
+  const finalItem =
+    finalLoaded?.record.review &&
+    finalLoaded.snapshot.currentItem &&
+    !finalLoaded.record.completed
+      ? publicItemView(finalLoaded.snapshot.currentItem, acceptedScope)
+      : null;
+  const finalDeadline =
+    finalLoaded?.record.startedAt && finalLoaded.record.budgetSeconds !== null
+      ? new Date(
+          new Date(finalLoaded.record.startedAt).getTime() +
+            finalLoaded.record.budgetSeconds * 1000,
+        ).toISOString()
+      : null;
+
   const artifactView: LessonArtifactView | null = learnLoaded?.artifact
     ? {
         key: learnLoaded.artifact.outcome.key,
@@ -218,7 +246,68 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               cleared={learnLoaded.requiredCleared}
             />
           ) : (
-            <LearnSummary sessionId={session.id} path={learnLoaded.path} />
+            <FinalStart
+              sessionId={session.id}
+              nodes={finalNodes}
+              budgetSeconds={finalBudgetForPath(learnLoaded.path)}
+              providerReady={providerReady}
+              optionalCount={
+                learnLoaded.path.nodes.filter((node) => node.kind === "optional").length
+              }
+            />
+          )
+        ) : session.phase === "final" && finalLoaded ? (
+          finalLoaded.record.completed ? (
+            finalLoaded.record.completed.passed ? (
+              <section className="quiet-panel p-6">
+                <p className="mono-label">Final review</p>
+                <h2 className="serif-title mt-1.5 text-2xl">Passed</h2>
+                <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
+                  Every required node held at its target tier. The report opens next.
+                </p>
+              </section>
+            ) : (
+              <FinalFailed
+                sessionId={session.id}
+                passedCount={
+                  (finalLoaded.evaluation?.outcomes.length ?? 0) -
+                  finalLoaded.record.completed.reopenedNodeIds.length
+                }
+                nodes={(finalLoaded.evaluation?.outcomes ?? [])
+                  .filter((outcome) => !outcome.passed)
+                  .map((outcome) => ({
+                    nodeId: outcome.nodeId,
+                    label: outcome.label,
+                    targetTier: outcome.targetTier,
+                    atTarget: outcome.atTarget,
+                    applied: outcome.applied,
+                    misconceptions: outcome.misconceptions,
+                  }))}
+              />
+            )
+          ) : finalItem && finalDeadline ? (
+            <FinalWorkbench
+              key={finalItem.id}
+              sessionId={session.id}
+              item={finalItem}
+              index={finalLoaded.snapshot.currentIndex + 1}
+              total={finalLoaded.record.review?.items.length ?? 0}
+              deadlineAt={finalDeadline}
+              nodeLabels={finalNodes.map((node) => node.label)}
+            />
+          ) : (
+            <FinalStart
+              sessionId={session.id}
+              nodes={finalNodes}
+              budgetSeconds={
+                finalLoaded.record.review?.budgetSeconds ??
+                (finalLoaded.path ? finalBudgetForPath(finalLoaded.path) : FINAL_MIN_SECONDS)
+              }
+              providerReady={providerReady}
+              optionalCount={
+                finalLoaded.path?.nodes.filter((node) => node.kind === "optional").length ?? 0
+              }
+            />
           )
         ) : (
         <section className="quiet-panel p-6">

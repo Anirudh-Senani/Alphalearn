@@ -149,6 +149,90 @@ const artifactHtml = [
   "</script></body></html>",
 ].join("\n");
 
+const finalProposal = {
+  items: [
+    {
+      strandId: "strand_1",
+      capability: "interpret",
+      tier: 3,
+      type: "mcq",
+      prompt: "Final item: which quantity carries across a step?",
+      options: [
+        { label: "The previous velocity", misconception: "" },
+        { label: "The previous loss", misconception: "Confuses loss with velocity." },
+      ],
+      correctIndex: 0,
+      rubric: [],
+      expectedSeconds: 60,
+    },
+    {
+      strandId: "strand_1",
+      capability: "transfer",
+      tier: 3,
+      type: "mcq",
+      prompt: "Final transfer: a new system with the same rule will do what?",
+      options: [
+        { label: "Keep moving along the old direction", misconception: "" },
+        { label: "Reset on every step", misconception: "Treats momentum as a setting." },
+      ],
+      correctIndex: 0,
+      rubric: [],
+      expectedSeconds: 60,
+    },
+    {
+      strandId: "strand_2",
+      capability: "interpret",
+      tier: 3,
+      type: "mcq",
+      prompt: "Final item: why does momentum reduce oscillation?",
+      options: [
+        { label: "It averages out opposing gradients", misconception: "" },
+        { label: "It removes the gradient", misconception: "Confuses damping with removal." },
+      ],
+      correctIndex: 0,
+      rubric: [],
+      expectedSeconds: 60,
+    },
+    {
+      strandId: "strand_2",
+      capability: "transfer",
+      tier: 3,
+      type: "numeric",
+      prompt: "Final transfer: with beta 0.8 and a previous velocity of 5, what is carried?",
+      options: [],
+      numericAnswer: 4,
+      tolerance: 0.01,
+      rubric: [],
+      expectedSeconds: 90,
+    },
+    {
+      strandId: "strand_3",
+      capability: "interpret",
+      tier: 3,
+      type: "mcq",
+      prompt: "Final item: what does a larger coefficient do?",
+      options: [
+        { label: "Carries more of the previous velocity", misconception: "" },
+        { label: "Removes the gradient", misconception: "Confuses damping with removal." },
+      ],
+      correctIndex: 0,
+      rubric: [],
+      expectedSeconds: 60,
+    },
+    {
+      strandId: "strand_3",
+      capability: "transfer",
+      tier: 3,
+      type: "written",
+      prompt: "Final written: explain how the coefficient damps oscillation.",
+      options: [],
+      rubric: ["Names the coefficient.", "Links it to oscillation."],
+      wordLimit: 300,
+      expectedSeconds: 240,
+    },
+  ],
+};
+
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -181,6 +265,8 @@ test.beforeAll(async () => {
         });
       } else if (body.includes("You write one short lesson step")) {
         content = JSON.stringify(lessonProposal);
+      } else if (body.includes("You author an unseen, timed final review")) {
+        content = JSON.stringify(finalProposal);
       } else if (body.includes("You design one small interactive teaching instrument")) {
         content = JSON.stringify(artifactBrief);
       } else if (body.includes("You build one self-contained interactive teaching instrument")) {
@@ -468,6 +554,143 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
   await expect(page.getByText("Choosing beta", { exact: true })).toBeVisible();
+});
+
+async function clearCurrentNode(page: Page) {
+  const reading = page.getByText("Velocity carries across steps");
+  if ((await reading.count()) === 0) {
+    await page.getByRole("button", { name: "Start this lesson" }).click();
+  }
+  await expect(reading).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(page.getByText("That check passed")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page
+      .getByRole("button", { name: "Start this lesson" })
+      .or(page.getByRole("heading", { name: "Final review", level: 2 })),
+  ).toBeVisible({ timeout: 20_000 });
+}
+
+async function reachFinal(page: Page) {
+  await reachLesson(page);
+  for (let index = 0; index < 6; index += 1) {
+    const start = page.getByRole("button", { name: "Start this lesson" });
+    const finalHeading = page.getByRole("heading", { name: "Final review", level: 2 });
+    if ((await finalHeading.count()) > 0) break;
+    if ((await start.count()) === 0 && (await page.getByText("Velocity carries across steps").count()) === 0) {
+      await expect(start.or(finalHeading)).toBeVisible();
+      continue;
+    }
+    await clearCurrentNode(page);
+  }
+  await expect(page.getByRole("heading", { name: "Final review", level: 2 })).toBeVisible();
+}
+
+test("runs a timed final review, grades the written answer and passes", async ({ page }) => {
+  await reachFinal(page);
+  await expect(page.getByText("5:00 on the clock")).toBeVisible();
+  await page.getByRole("button", { name: "Start the final review" }).click();
+
+  await expect(page.getByText("Final item: which quantity carries across a step?")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText("05:00");
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final transfer: a new system with the same rule")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final item: why does momentum reduce oscillation?")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+  await expect(page.getByText("Final transfer: with beta 0.8")).toBeVisible();
+  await page.getByLabel("Answer").fill("4");
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final item: what does a larger coefficient do?")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final written: explain how the coefficient damps")).toBeVisible();
+  await page
+    .getByLabel("Answer")
+    .fill("The coefficient keeps a share of the previous velocity, so swings shrink instead of growing.");
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByRole("heading", { name: "Report", level: 2 })).toBeVisible({ timeout: 20_000 });
+
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+  const eventsRaw = await readFile(
+    path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
+    "utf8",
+  );
+  const types = eventsRaw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => (JSON.parse(line) as { type: string; payload?: { passed?: boolean } }).type);
+  expect(types).toContain("final.completed");
+  expect(types).toContain("final.attempt.graded");
+  const completed = eventsRaw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { type: string; payload: { passed?: boolean } })
+    .find((event) => event.type === "final.completed");
+  expect(completed?.payload.passed).toBe(true);
+});
+
+test("reopens only the failed node and returns to learn", async ({ page }) => {
+  await reachFinal(page);
+  await page.getByRole("button", { name: "Start the final review" }).click();
+
+  await expect(page.getByText("Final item: which quantity carries across a step?")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final transfer: a new system with the same rule")).toBeVisible();
+  await page.getByRole("radio").nth(1).check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final item: why does momentum reduce oscillation?")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final transfer: with beta 0.8")).toBeVisible();
+  await page.getByLabel("Answer").fill("4");
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final item: what does a larger coefficient do?")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Final written: explain how the coefficient damps")).toBeVisible();
+  await page
+    .getByLabel("Answer")
+    .fill("The coefficient keeps a share of the previous velocity, so swings shrink instead of growing.");
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByRole("heading", { name: "Some nodes did not hold" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText("No correct application or transfer")).toBeVisible();
+
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+  const manifest = JSON.parse(
+    await readFile(
+      path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "session.json"),
+      "utf8",
+    ),
+  ) as { stats: { criticalNodesCleared: number; criticalNodesTotal: number } };
+  expect(manifest.stats.criticalNodesCleared).toBe(1);
+  expect(manifest.stats.criticalNodesTotal).toBe(2);
+
+  await page.getByRole("button", { name: "Return to the learn step" }).click();
+
+  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
+  await expect(page.getByText("The update rule", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Start this lesson" }).click();
+  await expect(page.getByText("Velocity carries across steps")).toBeVisible();
 });
 
 test("never exposes answer keys in the timed page", async ({ page }) => {
