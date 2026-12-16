@@ -6,6 +6,9 @@ import { PhaseRail } from "@/components/session/phase-rail";
 import { DiagnosticStart } from "@/components/session/diagnostic-start";
 import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagnostic-summary";
 import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
+import { LearnSummary } from "@/components/session/learn-summary";
+import { LessonStart } from "@/components/session/lesson-start";
+import { LessonWorkbench, type LessonArtifactView } from "@/components/session/lesson-workbench";
 import { ProfileStart } from "@/components/session/profile-start";
 import { ProfileWorkbench } from "@/components/session/profile-workbench";
 import { PathStart } from "@/components/session/path-start";
@@ -16,7 +19,9 @@ import type { Scope } from "@/lib/domain/schemas";
 import { publicItemView } from "@/lib/diagnostic/view";
 import { diffPaths } from "@/lib/path/diff";
 import { answeredAssumption } from "@/lib/profile/state";
+import { toLessonView } from "@/lib/lesson/view";
 import { loadDiagnostic } from "@/lib/server/diagnostic";
+import { loadLearn } from "@/lib/server/lesson";
 import { loadPath } from "@/lib/server/path";
 import { loadProfile } from "@/lib/server/profile";
 import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
@@ -36,7 +41,10 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   const latestProposal = findLatestProposal(events);
   const providerReady =
-    session.phase === "scope" || session.phase === "diagnostic" || session.phase === "plan"
+    session.phase === "scope" ||
+    session.phase === "diagnostic" ||
+    session.phase === "plan" ||
+    session.phase === "learn"
       ? (await providerOverview(getSettingsStore(), await getSecretStore())).configured
       : false;
 
@@ -69,6 +77,22 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ? diffPaths(pathLoaded.previous, pathLoaded.path)
       : null;
   const pathReason = findPathReason(events);
+
+  const learnLoaded = session.phase === "learn" ? await loadLearn(session.id) : null;
+  const lessonView = learnLoaded?.lesson ? toLessonView(learnLoaded.lesson) : null;
+  const lessonPosition = learnLoaded?.path && learnLoaded.node
+    ? learnLoaded.path.nodes.findIndex((node) => node.id === learnLoaded.node!.id) + 1
+    : 0;
+  const artifactView: LessonArtifactView | null = learnLoaded?.artifact
+    ? {
+        key: learnLoaded.artifact.outcome.key,
+        status: learnLoaded.artifact.outcome.status,
+        title: learnLoaded.artifact.outcome.brief.concept,
+        objective: learnLoaded.artifact.outcome.brief.objective,
+        causalClaim: learnLoaded.artifact.outcome.brief.causalClaim,
+        predictionQuestion: learnLoaded.artifact.outcome.brief.predictionQuestion,
+      }
+    : null;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
@@ -170,6 +194,31 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               providerReady={providerReady}
               criticalCount={null}
             />
+          )
+        ) : session.phase === "learn" && learnLoaded && learnLoaded.path ? (
+          learnLoaded.node && lessonView ? (
+            <LessonWorkbench
+              key={`${learnLoaded.node.id}:${lessonView.packageAt}`}
+              sessionId={session.id}
+              node={learnLoaded.node}
+              lesson={lessonView}
+              artifact={artifactView}
+              providerReady={providerReady}
+              position={lessonPosition}
+              requiredTotal={learnLoaded.requiredTotal}
+              cleared={learnLoaded.requiredCleared}
+            />
+          ) : learnLoaded.node ? (
+            <LessonStart
+              sessionId={session.id}
+              node={learnLoaded.node}
+              providerReady={providerReady}
+              position={lessonPosition}
+              requiredTotal={learnLoaded.requiredTotal}
+              cleared={learnLoaded.requiredCleared}
+            />
+          ) : (
+            <LearnSummary sessionId={session.id} path={learnLoaded.path} />
           )
         ) : (
         <section className="quiet-panel p-6">
