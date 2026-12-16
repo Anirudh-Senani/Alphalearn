@@ -59,13 +59,15 @@ export function readLesson(events: SessionEvent[], nodeId: string): LessonRecord
 
 export function snapshotLesson(record: LessonRecord): LessonSnapshot {
   const checks = record.lesson?.checks ?? [];
-  const solved = record.attempts.some((entry) => entry.attempt.grading?.status === "correct");
   // A rebuilt package starts its own sequence; earlier attempts stay on record.
   const active = record.lesson
     ? record.attempts.filter(
-        (entry) => entry.attempt.submittedAt !== undefined && entry.attempt.submittedAt >= record.lesson!.createdAt,
+        (entry) =>
+          entry.attempt.submittedAt !== undefined &&
+          entry.attempt.submittedAt >= record.lesson!.createdAt,
       )
     : [];
+  const solved = active.some((entry) => entry.attempt.grading?.status === "correct");
   const currentIndex = Math.min(active.length, Math.max(0, checks.length - 1));
   const needsFreshChecks = !solved && checks.length > 0 && active.length >= checks.length;
   const last = active.at(-1) ?? null;

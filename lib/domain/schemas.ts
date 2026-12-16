@@ -656,6 +656,26 @@ export const LessonPackageSchema = z.object({
 export type LessonPackage = z.infer<typeof LessonPackageSchema>;
 
 // ---------------------------------------------------------------------------
+// Final review
+// ---------------------------------------------------------------------------
+
+export const FINAL_SECONDS_PER_NODE = 90;
+export const FINAL_MIN_SECONDS = 5 * 60;
+export const FINAL_MAX_SECONDS = 20 * 60;
+
+export const FinalReviewSchema = z.object({
+  version: contractVersion,
+  /** Required (critical or verify) nodes this review gates. */
+  nodeIds: z.array(NodeIdSchema).min(1),
+  items: z.array(AssessmentItemSchema).min(1),
+  budgetSeconds: z.number().int().min(FINAL_MIN_SECONDS).max(FINAL_MAX_SECONDS),
+  createdAt: IsoDateTimeSchema,
+  model: z.string().min(1).max(200),
+});
+
+export type FinalReview = z.infer<typeof FinalReviewSchema>;
+
+// ---------------------------------------------------------------------------
 // Session events
 // ---------------------------------------------------------------------------
 
@@ -755,6 +775,22 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   event(
     "lesson.step.completed",
     z.object({ nodeId: NodeIdSchema, evidenceIds: z.array(EvidenceIdSchema).default([]) }),
+  ),
+  event("final.package", z.object({ review: FinalReviewSchema })),
+  event(
+    "final.started",
+    z.object({
+      budgetSeconds: z.number().int().min(FINAL_MIN_SECONDS).max(FINAL_MAX_SECONDS),
+      plannedItemCount: z.number().int().positive(),
+    }),
+  ),
+  event(
+    "final.item.answered",
+    z.object({ item: AssessmentItemSchema, attempt: AttemptSchema }),
+  ),
+  event(
+    "final.attempt.graded",
+    z.object({ attemptId: AttemptIdSchema, grading: GradingSchema }),
   ),
   event(
     "final.completed",

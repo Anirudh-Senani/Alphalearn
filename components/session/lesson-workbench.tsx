@@ -17,6 +17,8 @@ import type { LessonCheckView, LessonView } from "@/lib/lesson/view";
 
 const initialActionState: LessonActionState = { status: "idle" };
 
+type LessonResult = Extract<LessonAnswerState, { status: "idle" | "ok" }>["result"];
+
 export interface LessonArtifactView {
   key: string;
   status: "verified" | "fallback";
@@ -47,7 +49,7 @@ export function LessonWorkbench({
 }) {
   const router = useRouter();
   const [check, setCheck] = useState<LessonCheckView | null>(lesson.check);
-  const [feedback, setFeedback] = useState<LessonAnswerState["result"] | null>(
+  const [feedback, setFeedback] = useState<LessonResult | null>(
     lesson.lastFeedback ? { ...lesson.lastFeedback, repair: lesson.repair, completedNode: false, needsFreshChecks: false, nextCheck: null } : null,
   );
   const [exhausted, setExhausted] = useState(lesson.needsFreshChecks);
@@ -85,8 +87,12 @@ export function LessonWorkbench({
         answer,
         totalMs: Date.now() - startedAt.current,
       });
-      if (state.status !== "ok" || !state.result) {
-        setError(state.message ?? "The check could not be recorded.");
+      if (state.status === "error") {
+        setError(state.message);
+        return;
+      }
+      if (!state.result) {
+        setError("The check could not be recorded.");
         return;
       }
       setFeedback(state.result);
@@ -346,8 +352,6 @@ function ArtifactForge({ sessionId, nodeId }: { sessionId: string; nodeId: strin
     </div>
   );
 }
-
-const freshLessonAction = startLessonAction;
 
 function FreshLessonForm({ sessionId, nodeId }: { sessionId: string; nodeId: string }) {
   const [state, action] = useActionState(startLessonAction, initialActionState);

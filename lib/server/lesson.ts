@@ -23,11 +23,11 @@ import {
 } from "@/lib/lesson/state";
 import { publicLessonCheck, type LessonCheckView } from "@/lib/lesson/view";
 import { latestPath } from "@/lib/path/state";
-import { inferProfile } from "@/lib/profile/infer";
 import { readProfile } from "@/lib/profile/state";
 import { budgetedGateway } from "@/lib/server/budget";
 import { getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
+import { refreshProfile } from "@/lib/server/evidence";
 import { ModelError } from "@/lib/model/types";
 
 export interface LoadedLearn {
@@ -67,7 +67,9 @@ export async function loadLearn(sessionId: string): Promise<LoadedLearn | null> 
   const events = await store.readEvents(sessionId);
   const path = latestPath(events);
   const node = nextRequiredNode(path);
-  const lesson = node ? snapshotLesson(readLesson(events, node.id)) : null;
+  // Only an in-progress node resumes its package; a reopened node starts again.
+  const lesson =
+    node && node.status === "current" ? snapshotLesson(readLesson(events, node.id)) : null;
   const artifact = node ? await loadNodeArtifact(sessionId, node.id) : null;
 
   const required = path?.nodes.filter((entry) => entry.kind !== "optional") ?? [];
@@ -107,7 +109,8 @@ export async function startLesson(
   if (node.status === "cleared") throw new Error("That node is already cleared.");
 
   const record = readLesson(events, nodeId);
-  if (record.lesson && !options.fresh) return;
+  const fresh = options.fresh === true || node.status === "needs_refresh";
+  if (record.lesson && !fresh) return;
 
   const diagnostic = readDiagnostic(events);
   if (!diagnostic.scope) throw new Error("The accepted scope is missing.");
@@ -124,7 +127,7 @@ export async function startLesson(
   const lesson = await proposeLesson(gateway, {
     node,
     scope: diagnostic.scope,
-    misses: options.fresh ? missSummaries(record) : undefined,
+    misses: fresh ? missSummaries(record) : undefined,
     model: settings.provider.authoringModel,
   });
 
@@ -221,8 +224,7 @@ export async function answerLessonCheck(
     attempt,
   });
 
-  const afterAnswer = await store.readEvents(sessionId);
-  await updateProfile(sessionId, afterAnswer);
+  await refreshProfile(sessionId);
 
   let completedNode = false;
   if (correct) {
@@ -272,35 +274,6 @@ export async function answerLessonCheck(
     nextCheck:
       correct || updated.needsFreshChecks ? null : publicLessonCheck(updated.currentCheck),
   };
-}
-
-/** Re-derive the profile from diagnostic and lesson evidence. */
-async function updateProfile(sessionId: string, events: SessionEvent[]): Promise<void> {
-  const store = getSessionStore();
-  const diagnostic = readDiagnostic(events);
-  if (!diagnostic.blueprint || !diagnostic.scope) return;
-
-  const attemptEvents = events.filter((event) => event.type === "lesson.check.answered");
-  const lessonAttempts = attemptEvents.map((event) => event.payload.attempt);
-  const lessonItems = attemptEvents.map((event) => event.payload.check.item);
-
-  const profileRecord = readProfile(events);
-  const result = inferProfile({
-    sessionId,
-    scope: diagnostic.scope,
-    blueprint: diagnostic.blueprint,
-    attempts: diagnostic.attempts,
-    extraAttempts: lessonAttempts,
-    extraItems: lessonItems,
-    evidence: profileRecord.evidence,
-    now: new Date().toISOString(),
-    generateId: newId,
-  });
-
-  for (const evidence of result.newEvidence) {
-    await store.appendEvent(sessionId, "evidence.recorded", { evidence });
-  }
-  await store.appendEvent(sessionId, "profile.generated", { profile: result.profile });
 }
 
 function withNodeStatus(

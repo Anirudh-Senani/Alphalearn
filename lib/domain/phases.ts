@@ -15,7 +15,7 @@ export const LEGAL_TRANSITIONS: Record<SessionPhase, readonly SessionPhase[]> = 
   learn: ["assumption", "update", "final"],
   assumption: ["update", "learn"],
   update: ["learn", "final"],
-  final: ["report"],
+  final: ["report", "learn"],
   report: ["explore", "complete"],
   explore: ["complete", "scope"],
   complete: [],

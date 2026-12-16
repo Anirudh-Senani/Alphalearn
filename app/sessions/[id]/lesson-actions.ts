@@ -3,41 +3,39 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { toActionError, type ActionError } from "@/lib/actions/errors";
 import {
   AttemptAnswerSchema,
   ItemIdSchema,
   NodeIdSchema,
   SessionIdSchema,
 } from "@/lib/domain/schemas";
-import { isModelError } from "@/lib/model/types";
 import { forgeNodeArtifact } from "@/lib/server/artifact";
 import { answerLessonCheck, startLesson } from "@/lib/server/lesson";
 
-export interface LessonActionState {
-  status: "idle" | "ok" | "error";
-  kind?: "budget" | "auth" | "model" | "validation" | "unavailable";
-  message?: string;
-  detail?: string;
-}
+export type LessonActionState = { status: "idle" | "ok" } | ActionError;
 
-export interface LessonAnswerState extends LessonActionState {
-  result?: {
-    correct: boolean;
-    rationale: string | null;
-    explanation: string;
-    repair: string;
-    completedNode: boolean;
-    needsFreshChecks: boolean;
-    nextCheck: {
-      id: string;
-      prompt: string;
-      type: "mcq" | "numeric";
-      capability: string;
-      tier: number;
-      options: Array<{ id: string; label: string }>;
-    } | null;
-  };
-}
+export type LessonAnswerState =
+  | {
+      status: "idle" | "ok";
+      result?: {
+        correct: boolean;
+        rationale: string | null;
+        explanation: string;
+        repair: string;
+        completedNode: boolean;
+        needsFreshChecks: boolean;
+        nextCheck: {
+          id: string;
+          prompt: string;
+          type: "mcq" | "numeric";
+          capability: string;
+          tier: number;
+          options: Array<{ id: string; label: string }>;
+        } | null;
+      };
+    }
+  | ActionError;
 
 const StartSchema = z.object({
   sessionId: SessionIdSchema,
@@ -61,7 +59,7 @@ export async function startLessonAction(
     revalidatePath(`/sessions/${parsed.data.sessionId}`);
     return { status: "ok" };
   } catch (error) {
-    return lessonError(error);
+    return toActionError(error, "The lesson step could not be completed.");
   }
 }
 
@@ -85,7 +83,7 @@ export async function forgeArtifactAction(
     revalidatePath(`/sessions/${parsed.data.sessionId}`);
     return { status: "ok" };
   } catch (error) {
-    return lessonError(error);
+    return toActionError(error, "The lesson step could not be completed.");
   }
 }
 
@@ -116,30 +114,7 @@ export async function answerLessonAction(input: {
     });
     return { status: "ok", result };
   } catch (error) {
-    return lessonError(error);
+    return toActionError(error, "The lesson step could not be completed.");
   }
 }
 
-function lessonError(error: unknown): LessonActionState {
-  if (isModelError(error)) {
-    if (error.kind === "budget") {
-      return {
-        status: "error",
-        kind: "budget",
-        message: error.message,
-        detail: "Raise the budget or override it in Settings.",
-      };
-    }
-    if (error.kind === "auth") {
-      return { status: "error", kind: "auth", message: error.message, detail: "Check the key in Settings." };
-    }
-    if (error.kind === "unsupported" && /Settings/i.test(error.message)) {
-      return { status: "error", kind: "unavailable", message: error.message };
-    }
-    return { status: "error", kind: "model", message: error.message, detail: error.detail?.slice(0, 500) };
-  }
-  if (error instanceof Error) {
-    return { status: "error", kind: "validation", message: error.message };
-  }
-  return { status: "error", message: "The lesson step could not be completed." };
-}

@@ -56,6 +56,11 @@ export class BlueprintError extends Error {
   }
 }
 
+export interface ItemMaterializeOptions {
+  scope: Scope;
+  generateId: (prefix: IdPrefix) => string;
+}
+
 export interface MaterializeOptions {
   sessionId: string;
   scope: Scope;
@@ -72,10 +77,10 @@ const OPTION_IDS = ["a", "b", "c", "d", "e", "f"];
  * answer key or a one-sided rubric would corrupt the evidence. The host assigns
  * item ids, concept ids, option ids and default timings.
  */
-export function materializeBlueprint(
+export function materializeItems(
   proposal: BlueprintProposal,
-  options: MaterializeOptions,
-): DiagnosticBlueprint {
+  options: ItemMaterializeOptions,
+): { items: AssessmentItem[]; rejected: string[] } {
   const strands = new Map(options.scope.strands.map((strand) => [strand.id, strand]));
   const items: AssessmentItem[] = [];
   const rejected: string[] = [];
@@ -88,6 +93,15 @@ export function materializeBlueprint(
     }
     items.push(toItem(candidate, index, options));
   }
+
+  return { items, rejected };
+}
+
+export function materializeBlueprint(
+  proposal: BlueprintProposal,
+  options: MaterializeOptions,
+): DiagnosticBlueprint {
+  const { items, rejected } = materializeItems(proposal, options);
 
   if (items.length < 8) {
     throw new BlueprintError(
@@ -121,7 +135,7 @@ function invalidReason(item: ProposedItem, knownStrand: boolean): string | null 
   return null;
 }
 
-function toItem(item: ProposedItem, index: number, options: MaterializeOptions): AssessmentItem {
+function toItem(item: ProposedItem, index: number, options: ItemMaterializeOptions): AssessmentItem {
   const id = options.generateId("itm");
   const conceptId = `cpt_${item.strandId}`;
   const base = {
