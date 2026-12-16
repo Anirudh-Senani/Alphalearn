@@ -212,6 +212,48 @@ test("runs an adaptive diagnostic, captures telemetry and grades written answers
 
   await page.getByRole("button", { name: "Continue to profile" }).click();
   await expect(page.getByRole("heading", { name: "Profile", level: 2 })).toBeVisible();
+
+  // With clean evidence and no contradiction, no checkpoint is invented.
+  await page.getByRole("button", { name: "Build the profile" }).click();
+  await expect(page.getByText("Working theory")).toBeVisible();
+  await expect(page.getByText("No checkpoint needed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Build the path" })).toBeVisible();
+});
+
+test("turns a repeated miss into a calibration checkpoint before planning", async ({ page }) => {
+  await reachDiagnostic(page);
+  await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
+  await expect(page.getByText("strand_1 tier 2: pick the statement that holds.")).toBeVisible();
+
+  // Two independent misses on the same strand and capability.
+  await page.getByRole("radio").nth(1).check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
+  await page.getByRole("radio").nth(2).check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+  await expect(page.getByText("strand_2 tier 2: pick the statement that holds.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Finish now" }).click();
+  await page.getByRole("button", { name: "Continue to profile" }).click();
+
+  await page.getByRole("button", { name: "Build the profile" }).click();
+  await expect(page.getByRole("heading", { name: "Is this reading right?" })).toBeVisible();
+  await expect(page.getByText("The update rule", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Based on")).toBeVisible();
+
+  await page.getByRole("radio", { name: "Partly" }).check();
+  await page
+    .getByLabel("What did it miss or get right?")
+    .fill("I was thinking about position, not velocity.");
+  await page.getByRole("button", { name: "Save checkpoint" }).click();
+
+  await expect(page.getByRole("heading", { name: "Checkpoint answered" })).toBeVisible();
+  await expect(page.getByText("You said: Partly")).toBeVisible();
+  await expect(page.getByText("I was thinking about position, not velocity.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Build the path" }).click();
+  await expect(page.getByRole("heading", { name: "Path", level: 2 })).toBeVisible();
 });
 
 test("never exposes answer keys in the timed page", async ({ page }) => {

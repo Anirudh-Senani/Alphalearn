@@ -398,6 +398,8 @@ export const EvidenceKindSchema = z.enum([
 
 export const EvidenceDirectionSchema = z.enum(["supports", "contradicts", "mixed", "neutral"]);
 
+export type EvidenceDirection = z.infer<typeof EvidenceDirectionSchema>;
+
 export const EvidenceSchema = z.object({
   version: contractVersion,
   id: EvidenceIdSchema,
@@ -424,6 +426,8 @@ export const BeliefStatusSchema = z.enum([
   "unknown",
 ]);
 
+export type BeliefStatus = z.infer<typeof BeliefStatusSchema>;
+
 export const BeliefSchema = z.object({
   version: contractVersion,
   id: BeliefIdSchema,
@@ -447,6 +451,8 @@ export const HypothesisKindSchema = z.enum([
   "inconsistent_evidence",
   "retention_decay",
 ]);
+
+export type HypothesisKind = z.infer<typeof HypothesisKindSchema>;
 
 export const HypothesisSchema = z.object({
   version: contractVersion,
@@ -487,6 +493,8 @@ export const AssumptionResponseSchema = z.enum([
   "something_else",
   "skipped",
 ]);
+
+export type AssumptionResponse = z.infer<typeof AssumptionResponseSchema>;
 
 export const AssumptionSchema = z.object({
   version: contractVersion,
@@ -630,6 +638,7 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
     }),
   ),
   event("profile.generated", z.object({ profile: ProfileSchema })),
+  event("evidence.recorded", z.object({ evidence: EvidenceSchema })),
   event(
     "assumption.presented",
     z.object({ assumption: AssumptionSchema }),

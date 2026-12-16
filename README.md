@@ -15,8 +15,9 @@ progression.
 ## Status
 
 Working through the loop. The local store, two-pane shell, provider settings with
-keychain-backed secrets, spend budgets, topic scoping and the timed adaptive diagnostic are
-implemented. Profile inference, planning, lessons and the final review are next.
+keychain-backed secrets, spend budgets, topic scoping, the timed adaptive diagnostic, the
+evidence-based profile and the first calibration checkpoint are implemented. Path planning,
+lessons and the final review are next.
 
 ## Documents
 

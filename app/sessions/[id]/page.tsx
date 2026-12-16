@@ -6,11 +6,15 @@ import { PhaseRail } from "@/components/session/phase-rail";
 import { DiagnosticStart } from "@/components/session/diagnostic-start";
 import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagnostic-summary";
 import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
+import { ProfileStart } from "@/components/session/profile-start";
+import { ProfileWorkbench } from "@/components/session/profile-workbench";
 import { ScopeWorkbench } from "@/components/session/scope-workbench";
 import { PHASE_DESCRIPTIONS, PHASE_LABELS, nextPhases } from "@/lib/domain/phases";
 import type { Scope } from "@/lib/domain/schemas";
 import { publicItemView } from "@/lib/diagnostic/view";
+import { answeredAssumption } from "@/lib/profile/state";
 import { loadDiagnostic } from "@/lib/server/diagnostic";
+import { loadProfile } from "@/lib/server/profile";
 import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
 import { providerOverview } from "@/lib/settings/service";
@@ -48,6 +52,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         attempt.answer.kind !== "unanswered" &&
         !attempt.telemetry.skipped,
     ).length ?? 0;
+
+  const profileLoaded =
+    session.phase === "profile" || session.phase === "assumption"
+      ? await loadProfile(session.id)
+      : null;
+  const acceptedScope = findAcceptedScope(events);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
@@ -112,6 +122,29 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           ) : (
             <DiagnosticExpired sessionId={session.id} />
           )
+        ) : (session.phase === "profile" || session.phase === "assumption") && profileLoaded ? (
+          profileLoaded.record.profile ? (
+            <ProfileWorkbench
+              key={profileLoaded.record.profile.generatedAt}
+              sessionId={session.id}
+              profile={profileLoaded.record.profile}
+              openAssumption={profileLoaded.record.openAssumption}
+              answered={answeredAssumption(profileLoaded.record)}
+              strands={
+                acceptedScope?.strands.map((strand) => ({
+                  id: strand.id,
+                  label: strand.label,
+                })) ?? []
+              }
+              evidence={profileLoaded.record.evidence.map((entry) => ({
+                id: entry.id,
+                summary: entry.summary,
+                direction: entry.direction,
+              }))}
+            />
+          ) : (
+            <ProfileStart sessionId={session.id} />
+          )
         ) : (
         <section className="quiet-panel p-6">
           <p className="mono-label">Phase</p>
@@ -137,8 +170,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               <p className="mt-2 text-sm text-ink-muted">This session is closed.</p>
             )}
             <p className="mt-4 text-xs leading-relaxed text-ink-faint">
-              The profile workbench lands in the next build step. Transitions are already enforced
-              by the host; the model can only propose them.
+              Transitions are enforced by the host; the model can only propose them. This phase
+              workbench lands in a later build step.
             </p>
           </div>
         </section>
@@ -186,6 +219,16 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </div>
     </div>
   );
+}
+
+function findAcceptedScope(
+  events: Awaited<ReturnType<ReturnType<typeof getSessionStore>["readEvents"]>>,
+): Scope | null {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!;
+    if (event.type === "scope.accepted") return event.payload.scope;
+  }
+  return null;
 }
 
 function findLatestProposal(
