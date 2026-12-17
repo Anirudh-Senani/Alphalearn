@@ -192,6 +192,13 @@ function SidebarContent({
           icon={<PlusIcon />}
         />
         <NavLink
+          href="/memory"
+          active={pathname === "/memory"}
+          collapsed={collapsed}
+          label="Memory"
+          icon={<MemoryIcon />}
+        />
+        <NavLink
           href="/settings"
           active={pathname === "/settings"}
           collapsed={collapsed}
@@ -347,6 +354,16 @@ function PlusIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
       <path d="M8 3v10M3 8h10" />
+    </svg>
+  );
+}
+
+function MemoryIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+      <ellipse cx="8" cy="3.6" rx="4.6" ry="1.8" />
+      <path d="M3.4 3.6v4.2c0 1 2.06 1.8 4.6 1.8s4.6-.8 4.6-1.8V3.6" />
+      <path d="M3.4 7.8v4.2c0 1 2.06 1.8 4.6 1.8s4.6-.8 4.6-1.8V7.8" />
     </svg>
   );
 }

@@ -1,0 +1,80 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+
+import { toActionError, type ActionError } from "@/lib/actions/errors";
+import {
+  dismissPattern,
+  resetLearnerData,
+  restorePattern,
+  runAdvancedAnalysis,
+  saveAdvancedThreshold,
+} from "@/lib/server/memory";
+
+export type MemoryActionState = { status: "idle" | "ok" } | ActionError;
+
+const PatternIdSchema = z.string().regex(/^pat_[a-z0-9]+$/);
+const ThresholdSchema = z.object({
+  sessions: z.coerce.number().int().min(1).max(100),
+  conceptHistories: z.coerce.number().int().min(1).max(1000),
+});
+
+export async function dismissPatternAction(formData: FormData): Promise<void> {
+  const parsed = PatternIdSchema.safeParse(formData.get("patternId"));
+  if (!parsed.success) return;
+  await dismissPattern(parsed.data);
+  revalidatePath("/memory");
+}
+
+export async function restorePatternAction(formData: FormData): Promise<void> {
+  const parsed = PatternIdSchema.safeParse(formData.get("patternId"));
+  if (!parsed.success) return;
+  await restorePattern(parsed.data);
+  revalidatePath("/memory");
+}
+
+export async function saveThresholdAction(
+  _previous: MemoryActionState,
+  formData: FormData,
+): Promise<MemoryActionState> {
+  const parsed = ThresholdSchema.safeParse({
+    sessions: formData.get("sessions"),
+    conceptHistories: formData.get("conceptHistories"),
+  });
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Use 1–100 completed sessions and 1–1000 concept histories.",
+    };
+  }
+  try {
+    await saveAdvancedThreshold(parsed.data);
+    revalidatePath("/memory");
+    return { status: "ok" };
+  } catch (error) {
+    return toActionError(error, "The threshold could not be saved.");
+  }
+}
+
+export async function runAdvancedAction(
+  _previous: MemoryActionState,
+  _formData: FormData,
+): Promise<MemoryActionState> {
+  try {
+    await runAdvancedAnalysis();
+    revalidatePath("/memory");
+    return { status: "ok" };
+  } catch (error) {
+    return toActionError(error, "The analysis could not be generated.");
+  }
+}
+
+export async function resetLearnerAction(): Promise<void> {
+  await resetLearnerData();
+  revalidatePath("/");
+  revalidatePath("/memory");
+  revalidatePath("/settings");
+  redirect("/");
+}

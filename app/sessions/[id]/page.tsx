@@ -37,6 +37,7 @@ import { loadFinal } from "@/lib/server/final";
 import { loadExplore } from "@/lib/server/explore";
 import { loadReport } from "@/lib/server/report";
 import { loadLearn } from "@/lib/server/lesson";
+import { loadMemory } from "@/lib/server/memory";
 import { loadPath } from "@/lib/server/path";
 import { buildRefreshView } from "@/lib/server/refresh";
 import { loadProfile } from "@/lib/server/profile";
@@ -119,6 +120,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ? await loadReport(session.id)
       : null;
   const exploreLoaded = session.phase === "explore" ? await loadExplore(session.id) : null;
+  const memorySnapshot =
+    session.memoryPolicy.mode === "carry" ? await loadMemory() : null;
   const questView = exploreLoaded?.active?.lesson
     ? toLessonView(exploreLoaded.active.lesson)
     : null;
@@ -563,6 +566,45 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               <Meta label="Updated" value={new Date(session.updatedAt).toLocaleString()} />
             </dl>
           </div>
+
+          {memorySnapshot ? (
+            <div className="quiet-panel p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="mono-label">Memory</p>
+                <Link href="/memory" className="font-mono text-[0.625rem] text-ink-faint hover:text-accent">
+                  Open
+                </Link>
+              </div>
+              {memorySnapshot.activePatterns.length > 0 ? (
+                <>
+                  <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+                    {memorySnapshot.activePatterns.length} active pattern
+                    {memorySnapshot.activePatterns.length === 1 ? "" : "s"} from earlier carry
+                    sessions, shown as hypotheses only.
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-ink-faint">
+                    {memorySnapshot.activePatterns[0]!.summary}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-xs leading-relaxed text-ink-faint">
+                  No active pattern yet. This carry session can add evidence to memory.
+                </p>
+              )}
+              <p className="mt-2 font-mono text-[0.625rem] text-ink-faint">
+                {memorySnapshot.gate.completedSessions}/{memorySnapshot.gate.threshold.sessions}{" "}
+                completed · {memorySnapshot.gate.conceptHistories}/
+                {memorySnapshot.gate.threshold.conceptHistories} histories
+              </p>
+            </div>
+          ) : (
+            <div className="quiet-panel p-4">
+              <p className="mono-label">Fresh start</p>
+              <p className="mt-2 text-xs leading-relaxed text-ink-faint">
+                This session neither reads nor writes learner memory.
+              </p>
+            </div>
+          )}
 
           <div className="quiet-panel p-4">
             <p className="mono-label">Housekeeping</p>

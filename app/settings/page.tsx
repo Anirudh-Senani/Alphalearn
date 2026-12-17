@@ -103,8 +103,11 @@ export default async function SettingsPage() {
       <section className="quiet-panel mt-6 p-6">
         <h2 className="serif-title text-xl">Data</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-          Sessions, knowledge and learner beliefs are plain files under the data directory. Export
-          and reset controls arrive with the memory workbench.
+          Sessions, knowledge and learner beliefs are plain files under the data directory. Export,
+          pattern dismissal and reset controls live in{" "}
+          <a href="/memory" className="text-accent underline-offset-2 hover:underline">
+            Memory
+          </a>.
         </p>
         <p className="mt-3 break-all font-mono text-xs text-ink-faint">{getDataDir()}</p>
         <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-3">
