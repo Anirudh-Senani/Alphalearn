@@ -37,6 +37,7 @@ const CAPABILITY_NOUN: Record<Capability, string> = {
 export interface Observation {
   attempt: Attempt;
   item: AssessmentItem;
+  conceptId: string;
   strandLabel: string;
   score: number;
 }
@@ -70,7 +71,9 @@ export function evidenceFromAttempts(input: {
   generateId: (prefix: IdPrefix) => string;
 }): Evidence[] {
   const existingSources = new Set(
-    input.existing.map((evidence) => evidence.sourceAttemptId).filter(Boolean),
+    input.existing
+      .filter((evidence) => evidence.sourceAttemptId)
+      .map((evidence) => `${evidence.sourceAttemptId}:${evidence.conceptId}`),
   );
   const items = new Map(
     [...input.blueprint.items, ...(input.extraItems ?? [])].map((item) => [item.id, item]),
@@ -78,27 +81,36 @@ export function evidenceFromAttempts(input: {
   const strands = new Map(input.scope.strands.map((strand) => [strand.id, strand]));
   const evidence: Evidence[] = [];
 
+  const labelFor = (conceptId: string, fallbackStrandId: string) => {
+    const strandId = conceptId.startsWith("cpt_") ? conceptId.slice(4) : conceptId;
+    return strands.get(strandId)?.label ?? strands.get(fallbackStrandId)?.label ?? "topic";
+  };
+
   for (const attempt of input.attempts) {
     if (!attempt.grading || attempt.grading.status === "ungraded") continue;
-    if (existingSources.has(attempt.id)) continue;
     const item = items.get(attempt.itemId);
     if (!item) continue;
-    const strand = strands.get(item.strandId);
     const misconception = misconceptionFor(item, attempt);
 
-    evidence.push({
-      version: 1,
-      id: input.generateId("evd"),
-      sessionId: attempt.sessionId,
-      conceptId: item.conceptIds[0]!,
-      capability: item.capability,
-      kind: "attempt",
-      direction: directionFor(attempt),
-      strength: strengthFor(item.tier, attempt),
-      summary: summaryFor(item, attempt, strand?.label ?? "topic", misconception),
-      sourceAttemptId: attempt.id,
-      observedAt: attempt.submittedAt ?? attempt.startedAt,
-    });
+    // A multi-concept item counts once for each concept it names.
+    for (const conceptId of new Set(item.conceptIds)) {
+      const key = `${attempt.id}:${conceptId}`;
+      if (existingSources.has(key)) continue;
+      existingSources.add(key);
+      evidence.push({
+        version: 1,
+        id: input.generateId("evd"),
+        sessionId: attempt.sessionId,
+        conceptId,
+        capability: item.capability,
+        kind: "attempt",
+        direction: directionFor(attempt),
+        strength: strengthFor(item.tier, attempt),
+        summary: summaryFor(item, attempt, labelFor(conceptId, item.strandId), misconception),
+        sourceAttemptId: attempt.id,
+        observedAt: attempt.submittedAt ?? attempt.startedAt,
+      });
+    }
   }
 
   return evidence;
@@ -179,17 +191,22 @@ function observationsFrom(input: ProfileInput): Observation[] {
     if (attempt.answer.kind === "unanswered" || attempt.telemetry.skipped) continue;
     const item = items.get(attempt.itemId);
     if (!item) continue;
-    observations.push({
-      attempt,
-      item,
-      strandLabel: strands.get(item.strandId)?.label ?? "topic",
-      score:
-        attempt.grading.status === "correct"
-          ? 1
-          : attempt.grading.status === "partial"
-            ? attempt.grading.score
-            : 0,
-    });
+    const score =
+      attempt.grading.status === "correct"
+        ? 1
+        : attempt.grading.status === "partial"
+          ? attempt.grading.score
+          : 0;
+    for (const conceptId of new Set(item.conceptIds)) {
+      const strandId = conceptId.startsWith("cpt_") ? conceptId.slice(4) : conceptId;
+      observations.push({
+        attempt,
+        item,
+        conceptId,
+        strandLabel: strands.get(strandId)?.label ?? strands.get(item.strandId)?.label ?? "topic",
+        score,
+      });
+    }
   }
   return observations;
 }
@@ -197,7 +214,7 @@ function observationsFrom(input: ProfileInput): Observation[] {
 function groupObservations(observations: Observation[]): Map<string, Observation[]> {
   const groups = new Map<string, Observation[]>();
   for (const observation of observations) {
-    const key = `${observation.item.conceptIds[0]}::${observation.item.capability}`;
+    const key = `${observation.conceptId}::${observation.item.capability}`;
     const group = groups.get(key) ?? [];
     group.push(observation);
     groups.set(key, group);
@@ -270,7 +287,7 @@ function hypothesesForGroup(
   input: ProfileInput,
 ): Hypothesis[] {
   const hypotheses: Hypothesis[] = [];
-  const conceptId = group[0]!.item.conceptIds[0]!;
+  const conceptId = group[0]!.conceptId;
   const capability = group[0]!.item.capability;
   const label = group[0]!.strandLabel;
   const wrong = group.filter((observation) => observation.score < WRONG);
@@ -411,9 +428,12 @@ function hypothesesForGroup(
 function unknownsFor(scope: Scope, observations: Observation[]): string[] {
   const probed = new Map<string, Set<Capability>>();
   for (const observation of observations) {
-    const set = probed.get(observation.item.strandId) ?? new Set<Capability>();
+    const strandId = observation.conceptId.startsWith("cpt_")
+      ? observation.conceptId.slice(4)
+      : observation.conceptId;
+    const set = probed.get(strandId) ?? new Set<Capability>();
     set.add(observation.item.capability);
-    probed.set(observation.item.strandId, set);
+    probed.set(strandId, set);
   }
 
   const unknowns: string[] = [];
@@ -473,7 +493,13 @@ function misconceptionFor(item: AssessmentItem, attempt: Attempt): string | null
 }
 
 function evidenceIdFor(observation: Observation, evidence: Evidence[]): string | null {
-  return evidence.find((entry) => entry.sourceAttemptId === observation.attempt.id)?.id ?? null;
+  return (
+    evidence.find(
+      (entry) =>
+        entry.sourceAttemptId === observation.attempt.id &&
+        entry.conceptId === observation.conceptId,
+    )?.id ?? null
+  );
 }
 
 function median(values: number[]): number | null {

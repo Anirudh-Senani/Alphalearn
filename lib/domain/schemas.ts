@@ -676,6 +676,29 @@ export const FinalReviewSchema = z.object({
 export type FinalReview = z.infer<typeof FinalReviewSchema>;
 
 // ---------------------------------------------------------------------------
+// Untimed refreshers (warm-ups and reviews)
+// ---------------------------------------------------------------------------
+
+export const RefreshKindSchema = z.enum(["warm_up", "review"]);
+export type RefreshKind = z.infer<typeof RefreshKindSchema>;
+
+/**
+ * An untimed retrieval check. A warm-up covers every cleared node before an
+ * idle session resumes; a review does the same for a completed topic. Items
+ * are deterministic so the mini report is ready when the last answer lands.
+ */
+export const RefreshQuizSchema = z.object({
+  version: contractVersion,
+  kind: RefreshKindSchema,
+  nodeIds: z.array(NodeIdSchema).min(1),
+  items: z.array(AssessmentItemSchema).min(1).max(6),
+  createdAt: IsoDateTimeSchema,
+  model: z.string().min(1).max(200),
+});
+
+export type RefreshQuiz = z.infer<typeof RefreshQuizSchema>;
+
+// ---------------------------------------------------------------------------
 // Session events
 // ---------------------------------------------------------------------------
 
@@ -806,6 +829,39 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
       clearedNodeIds: z.array(NodeIdSchema),
       reopenedNodeIds: z.array(NodeIdSchema),
     }),
+  ),
+  event(
+    "refresh.package",
+    z.object({ quiz: RefreshQuizSchema }),
+  ),
+  event(
+    "refresh.item.answered",
+    z.object({
+      kind: RefreshKindSchema,
+      item: AssessmentItemSchema,
+      attempt: AttemptSchema,
+    }),
+  ),
+  event(
+    "refresh.skipped",
+    z.object({
+      kind: RefreshKindSchema,
+      reason: z.enum(["learner_declined", "stopped_early"]),
+    }),
+  ),
+  event(
+    "refresh.completed",
+    z.object({
+      kind: RefreshKindSchema,
+      answeredCount: z.number().int().nonnegative(),
+      correctCount: z.number().int().nonnegative(),
+      refreshedNodeIds: z.array(NodeIdSchema),
+      needsRefreshNodeIds: z.array(NodeIdSchema),
+    }),
+  ),
+  event(
+    "refresh.acknowledged",
+    z.object({ kind: RefreshKindSchema }),
   ),
   event(
     "explore.quest",

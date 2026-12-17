@@ -30,14 +30,18 @@ export async function refreshProfile(sessionId: string): Promise<void> {
     .filter((event) => event.type === "final.item.answered")
     .map((event) => event.payload.item);
 
+  const refreshEvents = events.filter((event) => event.type === "refresh.item.answered");
+  const refreshAttempts = refreshEvents.map((event) => event.payload.attempt);
+  const refreshItems = refreshEvents.map((event) => event.payload.item);
+
   const profileRecord = readProfile(events);
   const result = inferProfile({
     sessionId,
     scope: diagnostic.scope,
     blueprint: diagnostic.blueprint,
     attempts: diagnostic.attempts,
-    extraAttempts: [...lessonAttempts, ...finalAttempts],
-    extraItems: [...lessonItems, ...finalItems],
+    extraAttempts: [...lessonAttempts, ...finalAttempts, ...refreshAttempts],
+    extraItems: [...lessonItems, ...finalItems, ...refreshItems],
     evidence: profileRecord.evidence,
     now: new Date().toISOString(),
     generateId: newId,
