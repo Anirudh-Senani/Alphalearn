@@ -196,7 +196,9 @@ export class SessionStore {
   /** Update the derived manifest snapshot atomically. */
   async updateSession(
     id: string,
-    patch: Partial<Pick<SessionManifest, "title" | "goal" | "phase" | "status" | "stats">> & {
+    patch: Partial<
+      Pick<SessionManifest, "title" | "goal" | "phase" | "status" | "stats" | "memoryPolicy">
+    > & {
       touch?: boolean;
     },
   ): Promise<SessionManifest> {

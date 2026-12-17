@@ -5,6 +5,7 @@ import type { Attempt, Grading, SessionEvent } from "@/lib/domain/schemas";
 import { newId } from "@/lib/domain/ids";
 import { inferProfile } from "@/lib/profile/infer";
 import { readProfile } from "@/lib/profile/state";
+import { syncLearnerMemory } from "@/lib/server/memory";
 import { getSessionStore } from "@/lib/server/store";
 
 /**
@@ -51,6 +52,7 @@ export async function refreshProfile(sessionId: string): Promise<void> {
     await store.appendEvent(sessionId, "evidence.recorded", { evidence });
   }
   await store.appendEvent(sessionId, "profile.generated", { profile: result.profile });
+  await syncLearnerMemory();
 }
 
 function finalAttemptsWithGrading(events: SessionEvent[]): Attempt[] {

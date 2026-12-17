@@ -17,6 +17,7 @@ import { latestPath } from "@/lib/path/state";
 import { readProfile } from "@/lib/profile/state";
 import { loadNodeArtifact, type LoadedArtifact } from "@/lib/server/artifact";
 import { startLesson } from "@/lib/server/lesson";
+import { syncLearnerMemory } from "@/lib/server/memory";
 import { getSessionStore } from "@/lib/server/store";
 
 export interface ExploreQuest {
@@ -262,4 +263,5 @@ export async function completeSession(sessionId: string): Promise<void> {
     summary: session.goal ?? session.topic,
   });
   await store.updateSession(sessionId, { phase: "complete", status: "complete" });
+  await syncLearnerMemory();
 }
