@@ -103,7 +103,7 @@ function StartButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
+      className="btn btn-plein"
     >
       {pending ? "Writing the warm-up…" : "Start the warm-up"}
     </button>
@@ -116,7 +116,7 @@ function SkipButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-border px-4 py-2.5 text-sm text-ink-muted hover:text-ink disabled:opacity-60"
+      className="btn btn-creux"
     >
       {pending ? "Resuming…" : "Resume without the warm-up"}
     </button>

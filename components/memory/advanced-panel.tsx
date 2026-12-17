@@ -88,7 +88,7 @@ export function AdvancedPanel({
             min={1}
             max={100}
             defaultValue={gate.threshold.sessions}
-            className="mt-1.5 w-28 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-ink"
+            className="field field-mono mt-1.5 w-28"
           />
         </label>
         <label className="block">
@@ -99,7 +99,7 @@ export function AdvancedPanel({
             min={1}
             max={1000}
             defaultValue={gate.threshold.conceptHistories}
-            className="mt-1.5 w-32 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-ink"
+            className="field field-mono mt-1.5 w-32"
           />
         </label>
         <SaveButton />
@@ -109,7 +109,7 @@ export function AdvancedPanel({
       </form>
 
       {error ? (
-        <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <p className="callout callout-danger mt-3">
           {error.message}
         </p>
       ) : null}
@@ -127,7 +127,7 @@ function Meter({
   percent: number;
 }) {
   return (
-    <div className="rounded-md border border-border bg-background/50 p-3">
+    <div className="rounded-lg border border-border bg-background/50 p-3">
       <div className="flex items-baseline justify-between gap-3">
         <span className="mono-label">{label}</span>
         <span className="font-mono text-xs tabular-nums text-ink-muted">{value}</span>
@@ -153,7 +153,7 @@ function RunButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
+      className="btn btn-plein btn-md disabled:opacity-60"
     >
       {pending ? "Writing analysis…" : "Run advanced analysis"}
     </button>
@@ -166,7 +166,7 @@ function SaveButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-border px-3 py-2 text-xs text-ink-muted hover:border-accent/40 hover:text-ink disabled:opacity-60"
+      className="btn btn-creux btn-md"
     >
       {pending ? "Saving…" : "Save threshold"}
     </button>

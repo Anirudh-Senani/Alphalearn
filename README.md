@@ -22,6 +22,13 @@ optional side quests. Persistent carry memory, labelled patterns behind evidence
 gated advanced analysis, 24-hour warm-ups and spaced or skip-triggered untimed reviews are
 also in place. The same loop is available as a portable skill.
 
+Model calls go through an OpenAI-compatible gateway that always sends the JSON Schema contract
+in the prompt, validates locally, strips null optional keys, applies boundary normalizers for
+known provider drift and repairs malformed output up to twice before failing without changing
+session state. The interface uses an evidence-first dark system (Inter and Geist Mono loaded via
+HTML font links, shared workbench primitives, and IntersectionObserver reveals that respect
+reduced motion).
+
 ## Documents
 
 - [Canonical loop specification](docs/product/loop.md)
@@ -29,7 +36,9 @@ also in place. The same loop is available as a portable skill.
 - [Artifact generation decision](docs/adr/0002-artifact-forge.md)
 - [Licensing and reuse](docs/adr/0003-licensing-and-reuse.md)
 - [Provider and secret handling](docs/adr/0004-model-gateway-and-secrets.md)
+- [UI system and motion](docs/adr/0005-ui-system-and-motion.md)
 - [Portable learning-loop skill](skills/learning-loop/SKILL.md)
+- [Sandflow/Dust UI reference skill](skills/sandflow-ui-system/SKILL.md)
 
 ## Run
 
@@ -47,6 +56,13 @@ Open <http://127.0.0.1:3000>. Learning data is written to `./data/` by default.
 npm run typecheck
 npm test
 npm run test:e2e
+```
+
+The default unit and e2e tests use fixtures and stubs. To smoke-test every authoring module
+against the configured provider with a real key (this spends provider credit), run:
+
+```sh
+ALPHALEARN_LIVE_PROVIDER=1 npx vitest run tests/unit/provider-live.test.ts
 ```
 
 ## Licensing

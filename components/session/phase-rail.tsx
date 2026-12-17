@@ -18,9 +18,9 @@ export function PhaseRail({ phase }: { phase: SessionPhase }) {
           <li key={item} className="flex items-center gap-1.5">
             <span
               aria-current={state === "current" ? "step" : undefined}
-              className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] ${
+              className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] transition-colors duration-200 ${
                 state === "current"
-                  ? "bg-accent/15 text-accent"
+                  ? "border border-accent/30 bg-accent/10 text-accent"
                   : state === "done"
                     ? "text-ink-muted"
                     : "text-ink-faint/70"

@@ -28,6 +28,44 @@ Use one internal `ModelGateway` interface with an OpenAI-compatible adapter:
 - usage captured when the provider returns it, with cost estimated only when pricing is known;
 - a test seam that accepts recorded fixtures/stubs. There is no user-facing fake-provider mode.
 
+### Structured output resilience
+
+OpenAI-compatible providers vary in how they implement `response_format`: some reject it,
+some accept it but ignore enforcement, and some return near-schema JSON with nulls, casing
+drift or alias keys for optional fields. The gateway therefore treats the provider as
+untrusted and validates every generation locally:
+
+1. **The schema always travels in the prompt.** `OpenAICompatibleGateway.generateJson` appends
+   the JSON Schema contract and a "JSON object only" instruction to the system message on every
+   call. `response_format` (`type: "json_schema"`, `strict: false`) is still sent best-effort,
+   and the call is retried without it when a provider rejects the parameter with a matching
+   400/422/404 error.
+2. **Local Zod validation is authoritative.** Schemas remain pure Zod so they convert to JSON
+   Schema for the provider. Stored and domain objects remain strictly validated; drift is not
+   allowed to leak into persisted session state.
+3. **Nulls and common drift are cleaned at the model boundary.** The gateway recursively removes
+   null-valued object keys. Requests may supply a `normalize` hook that runs on the parsed object
+   before Zod validation to handle provider quirks such as string list entries, `name`/`title`
+   aliases, numeric strings, casing differences or contradictory optional fields. Normalizers
+   live in domain or generator modules (for example `lib/domain/scope.ts`,
+   `lib/diagnostic/blueprint.ts`, `lib/ai/*`) and never relax the stored schemas.
+4. **Bounded repair.** A parse failure or Zod validation failure produces at most **two repair
+   requests** (three generation attempts total, separate from transport retries). Each repair
+   repeats the assistant's bad output, the validation issues and the full JSON Schema so the
+   model can correct itself. After the cap the gateway throws an `invalid_response` `ModelError`
+   with detail; callers never proceed on unvalidated output.
+5. **Transport retries are separate.** Rate limits, 5xx responses and network errors have their
+   own bounded retry count with backoff; parse/schema repairs do not consume transport retries
+   and vice versa.
+
+Tests cover schema-in-prompt, the third-attempt recovery path, repair exhaustion, null
+stripping and normalisation hooks. `tests/unit/provider-live.test.ts` (gated by
+`ALPHALEARN_LIVE_PROVIDER=1`) exercises every authoring module against a configured
+OpenAI-compatible endpoint with a real key, without printing the key.
+
+The gateway and normalisers are original implementations; no LearnHarness model-client code was
+copied (see ADR 0003).
+
 ### Secret storage
 
 The key is entered in Settings and posted once to the local server. The server stores it in:

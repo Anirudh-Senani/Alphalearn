@@ -8,6 +8,15 @@ import {
   type DiagnosticBlueprint,
   type Scope,
 } from "@/lib/domain/schemas";
+import {
+  enumValue,
+  isRecord,
+  numberValue,
+  objectList,
+  optionalTextValue,
+  strandIdValue,
+  stringList,
+} from "@/lib/model/normalize";
 
 const ItemType = z.enum(["mcq", "numeric", "written"]);
 
@@ -42,6 +51,33 @@ export const BlueprintProposalSchema = z.object({
     .min(1)
     .max(48),
 });
+
+/** Normalise common model drift before validating a blueprint or final review. */
+export function normalizeBlueprintProposalInput(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+
+  const items = objectList(raw.items, (item) => ({
+    ...item,
+    strandId: strandIdValue(item.strandId),
+    capability: enumValue(item.capability),
+    tier: numberValue(item.tier),
+    type: enumValue(item.type),
+    prompt: typeof item.prompt === "string" ? item.prompt.trim() : item.prompt,
+    options: objectList(item.options, (option) => ({
+      label: typeof option.label === "string" ? option.label.trim() : option.label,
+      misconception: optionalTextValue(option.misconception),
+    })),
+    correctIndex: numberValue(item.correctIndex),
+    numericAnswer: numberValue(item.numericAnswer),
+    tolerance: numberValue(item.tolerance),
+    unit: optionalTextValue(item.unit),
+    rubric: stringList(item.rubric),
+    wordLimit: numberValue(item.wordLimit),
+    expectedSeconds: numberValue(item.expectedSeconds),
+  }));
+
+  return { ...raw, items };
+}
 
 export type BlueprintProposal = z.infer<typeof BlueprintProposalSchema>;
 export type ProposedItem = BlueprintProposal["items"][number];

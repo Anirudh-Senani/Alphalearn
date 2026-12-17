@@ -149,12 +149,12 @@ export function ProviderForm({
 
         <div aria-live="polite" className="mt-4 space-y-2">
           {state.status === "saved" && state.message ? (
-            <p className="rounded-md border border-success/40 bg-success/10 px-3 py-2 text-xs text-success">
+            <p className="callout callout-success">
               {state.message}
             </p>
           ) : null}
           {state.status === "error" && state.message ? (
-            <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            <p className="callout callout-danger">
               {state.message}
             </p>
           ) : null}
@@ -182,7 +182,7 @@ export function ProviderForm({
         <form action={clearKeyAction} className="mt-3">
           <button
             type="submit"
-            className="rounded-md border border-border px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink"
+            className="btn btn-creux btn-sm"
           >
             Remove stored key
           </button>
@@ -193,7 +193,7 @@ export function ProviderForm({
 }
 
 const inputClass =
-  "mt-2 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-ink placeholder:text-ink-faint/70";
+  "field";
 
 function Field({
   label,
@@ -275,8 +275,8 @@ function SubmitButton({
       disabled={pending}
       className={
         variant === "primary"
-          ? "rounded-md border border-accent/50 bg-accent/15 px-3.5 py-2 text-sm text-accent hover:bg-accent/25 disabled:opacity-60"
-          : "rounded-md border border-border px-3.5 py-2 text-sm text-ink-muted hover:text-ink disabled:opacity-60"
+          ? "btn btn-plein btn-md disabled:opacity-60"
+          : "btn btn-creux btn-md"
       }
     >
       {pending ? "Working…" : label}

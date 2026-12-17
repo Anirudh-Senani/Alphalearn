@@ -1,8 +1,8 @@
 # AlphaLearn — canonical loop specification
 
 Status: accepted  
-Version: 1  
-Date: 2026-12-15
+Version: 1.1  
+Date: 2026-12-17
 
 This document is the product source of truth. The application prompts, the portable
 learning-loop skill and the tests must agree with it. When a decision changes, change this
@@ -389,7 +389,19 @@ Budgets are configurable per session, per day and per month. Defaults are unlimi
 app warns; at 100% it pauses with an explicit override. If the provider does not report cost, the
 learner can configure token budgets or per-million-token prices.
 
-There is no user-facing fake-provider mode. Automated tests use recorded fixtures and stubs.
+Model output is treated as untrusted provider data:
+
+- every structured request carries its JSON Schema contract in the prompt, even when
+  `response_format` is requested;
+- responses are parsed and validated locally against pure Zod schemas before any host state
+  changes;
+- null optional keys are stripped and known provider drift (aliases, string lists, casing) is
+  normalised at the generator boundary without loosening stored domain schemas;
+- parse or validation failures get at most two repair attempts that repeat the errors and schema;
+  after that the action fails with a specific message and changes nothing.
+
+There is no user-facing fake-provider mode. Automated tests use recorded fixtures and stubs, plus
+an opt-in live-provider smoke test gated by `ALPHALEARN_LIVE_PROVIDER=1`.
 
 ## 13. Card Dungeon (future meta-layer)
 

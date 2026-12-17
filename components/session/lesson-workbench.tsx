@@ -241,7 +241,7 @@ export function LessonWorkbench({
               type="button"
               onClick={() => startTransition(() => router.refresh())}
               disabled={pending}
-              className="mt-4 rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
+              className="mt-4 btn btn-plein"
             >
               Continue
             </button>
@@ -299,7 +299,7 @@ export function LessonWorkbench({
                   inputMode="decimal"
                   value={numeric}
                   onChange={(event) => setNumeric(event.target.value)}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-ink outline-none focus:border-accent/60"
+                  className="field field-mono mt-0 max-w-xs"
                   placeholder="Number"
                   autoComplete="off"
                 />
@@ -315,7 +315,7 @@ export function LessonWorkbench({
             <button
               type="submit"
               disabled={!canSubmit || pending}
-              className="mt-4 rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-40"
+              className="mt-4 btn btn-plein"
             >
               {pending ? "Checking…" : "Submit check"}
             </button>
@@ -380,7 +380,7 @@ function ForgeButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-border bg-background/60 px-4 py-2.5 text-sm text-ink-muted hover:border-accent/40 hover:text-ink disabled:opacity-60"
+      className="btn btn-creux"
     >
       {pending ? "Building and verifying…" : "Build the interactive"}
     </button>
@@ -393,7 +393,7 @@ function FreshButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
+      className="btn btn-plein"
     >
       {pending ? "Writing fresh checks…" : "Build a fresh set"}
     </button>

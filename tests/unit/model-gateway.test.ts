@@ -75,9 +75,9 @@ describe("OpenAICompatibleGateway", () => {
 
     expect(result.value.confidence).toBe(0.9);
     const repairMessages = s.calls[1]!.body.messages as Array<{ role: string; content: string }>;
-    expect(repairMessages).toHaveLength(3);
-    expect(repairMessages[2]!.content).toMatch(/did not validate/);
-    expect(repairMessages[2]!.content).toContain("confidence");
+    expect(repairMessages).toHaveLength(4);
+    expect(repairMessages.at(-1)!.content).toMatch(/did not validate/);
+    expect(repairMessages.at(-1)!.content).toContain("confidence");
   });
 
   it("falls back when a provider rejects response_format", async () => {
@@ -127,7 +127,7 @@ describe("OpenAICompatibleGateway", () => {
     expect((error as ModelError).kind).toBe("timeout");
   });
 
-  it("gives up after one repair when JSON stays invalid", async () => {
+  it("gives up after two repairs when responses stay invalid", async () => {
     const s = stub(
       () => completion("not json at all"),
       () => completion('{"answer":"42"}'),
@@ -135,7 +135,40 @@ describe("OpenAICompatibleGateway", () => {
     await expect(gateway(s.fetchImpl).generateJson(request)).rejects.toMatchObject({
       kind: "invalid_response",
     });
-    expect(s.calls).toHaveLength(2);
+    expect(s.calls).toHaveLength(3);
+  });
+
+  it("always sends the schema in the prompt even when response_format is used", async () => {
+    const s = stub(() => completion('{"answer":"42","confidence":0.8}'));
+    await gateway(s.fetchImpl).generateJson(request);
+
+    const messages = s.calls[0]!.body.messages as Array<{ role: string; content: string }>;
+    expect(s.calls[0]!.body.response_format).toBeDefined();
+    expect(messages[0]!.role).toBe("system");
+    expect(messages[0]!.content).toContain("JSON Schema");
+    expect(messages[0]!.content).toContain('"confidence"');
+  });
+
+  it("repairs twice and succeeds on the third schema attempt", async () => {
+    const s = stub(
+      () => completion('{"answer":"42","confidence":"high"}'),
+      () => completion('{"answer":"42"}'),
+      () => completion('{"answer":"42","confidence":0.9}'),
+    );
+    const result = await gateway(s.fetchImpl).generateJson(request);
+
+    expect(result.value.confidence).toBe(0.9);
+    expect(result.attempts).toBe(3);
+    const repairMessages = s.calls[1]!.body.messages as Array<{ content: string }>;
+    expect(repairMessages.at(-1)!.content).toContain("JSON Schema");
+    expect(repairMessages.at(-1)!.content).toContain("confidence");
+  });
+
+  it("treats null optional values as absent", async () => {
+    const schema = z.object({ answer: z.string(), note: z.string().optional() });
+    const s = stub(() => completion('{"answer":"42","note":null}'));
+    const result = await gateway(s.fetchImpl).generateJson({ ...request, schema });
+    expect(result.value).toEqual({ answer: "42" });
   });
 
   it("classifies a server failure as retryable", async () => {

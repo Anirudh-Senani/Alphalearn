@@ -11,7 +11,12 @@ export function StartSessionForm() {
   const [state, formAction] = useActionState(startSessionAction, initialState);
 
   return (
-    <form action={formAction} className="quiet-panel max-w-3xl p-5" aria-describedby="start-help">
+    <form
+      action={formAction}
+      data-reveal
+      className="quiet-panel max-w-3xl p-5 sm:p-6"
+      aria-describedby="start-help"
+    >
       <div>
         <label htmlFor="topic" className="mono-label">
           Topic
@@ -23,7 +28,7 @@ export function StartSessionForm() {
           autoComplete="off"
           placeholder="e.g. gradient descent with momentum"
           aria-invalid={Boolean(state.fieldErrors?.topic)}
-          className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-faint/70"
+          className="field field-lg"
         />
         {state.fieldErrors?.topic ? (
           <p className="mt-1.5 text-xs text-danger">{state.fieldErrors.topic}</p>
@@ -39,7 +44,7 @@ export function StartSessionForm() {
           name="goal"
           autoComplete="off"
           placeholder="be able to …"
-          className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-faint/70"
+          className="field field-lg"
         />
       </div>
 
@@ -79,7 +84,7 @@ function MemoryOption({
   defaultChecked?: boolean;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-background/60 p-3 has-checked:border-accent/60 has-checked:bg-surface-strong">
+    <label className="choice">
       <input
         type="radio"
         name="memory"
@@ -101,7 +106,7 @@ function StartButton() {
     <button
       type="submit"
       disabled={pending}
-      className="shrink-0 rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
+      className="shrink-0 btn btn-plein"
     >
       {pending ? "Creating…" : "Begin scope"}
     </button>

@@ -115,7 +115,7 @@ function StartButton({ completed }: { completed: boolean }) {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
+      className="btn btn-plein"
     >
       {pending
         ? "Writing the review…"
@@ -132,7 +132,7 @@ function SkipButton({ completed }: { completed: boolean }) {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-border px-4 py-2.5 text-sm text-ink-muted hover:text-ink disabled:opacity-60"
+      className="btn btn-creux"
     >
       {pending
         ? "Recording…"

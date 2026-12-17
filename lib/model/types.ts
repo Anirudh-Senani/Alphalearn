@@ -18,6 +18,8 @@ export interface JsonRequest<T> {
   messages: ModelMessage[];
   schema: z.ZodType<T>;
   schemaName: string;
+  /** Optional clean-up of common provider drift before Zod validation. */
+  normalize?: (value: unknown) => unknown;
   maxOutputTokens?: number;
   temperature?: number;
   signal?: AbortSignal;

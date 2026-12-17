@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { scopeMessages, proposeScope } from "@/lib/ai/scope";
-import { editScope, ScopeProposalSchema, scopeFromProposal } from "@/lib/domain/scope";
+import {
+  editScope,
+  parseScopeProposal,
+  ScopeProposalSchema,
+  scopeFromProposal,
+} from "@/lib/domain/scope";
 import type { JsonRequest, ModelGateway } from "@/lib/model/types";
 
 const accepted = ScopeProposalSchema.parse({
@@ -64,6 +69,63 @@ describe("scope proposal", () => {
     });
     expect(() => scopeFromProposal(noGoal)).toThrow(/goal/);
   });
+
+  it("normalises string strands, name aliases and null optionals", () => {
+    const proposal = parseScopeProposal({
+      verdict: "Accepted",
+      goal: "  be able to explain momentum  ",
+      strands: [
+        "The update rule",
+        { name: "Why it helps", description: null },
+        { title: "Choosing beta", description: "Ranges." },
+      ],
+      prerequisites: null,
+      depth: null,
+      clarifyingQuestion: "",
+      refusalReason: null,
+      refusalMessage: null,
+    });
+
+    expect(proposal.verdict).toBe("accepted");
+    expect(proposal.goal).toBe("be able to explain momentum");
+    expect(proposal.strands).toEqual([
+      { label: "The update rule", description: undefined },
+      { label: "Why it helps", description: undefined },
+      { label: "Choosing beta", description: "Ranges." },
+    ]);
+    expect(proposal.prerequisites).toEqual([]);
+    expect(proposal.depth).toBeUndefined();
+    expect(proposal.clarifyingQuestion).toBeUndefined();
+  });
+
+  it("drops contradictory refusal fields on an accepted proposal", () => {
+    const proposal = parseScopeProposal({
+      verdict: "accepted",
+      goal: "be able to explain momentum",
+      strands: ["The update rule"],
+      refusalReason: "support",
+      refusalMessage: "",
+    });
+    expect(proposal.refusalReason).toBeUndefined();
+    expect(proposal.refusalMessage).toBeUndefined();
+    expect(scopeFromProposal(proposal).refusalReason).toBeUndefined();
+  });
+
+  it("discards strands on a refused proposal and normalises the reason", () => {
+    const proposal = parseScopeProposal({
+      verdict: "Refused-Unsafe",
+      goal: "be able to do something unsafe",
+      strands: ["Should not be stored"],
+      refusalReason: "harmful",
+      refusalMessage: "This request is outside what the harness will teach.",
+    });
+    expect(proposal.verdict).toBe("refused_unsafe");
+    expect(proposal.strands).toEqual([]);
+    expect(proposal.refusalReason).toBe("safety");
+    const scope = scopeFromProposal(proposal);
+    expect(scope.strands).toEqual([]);
+    expect(scope.goal).toBe("Not accepted");
+  });
 });
 
 describe("learner edits", () => {
@@ -94,8 +156,10 @@ describe("scope prompt", () => {
   it("carries the topic, goal and refusal rules", () => {
     const messages = scopeMessages({ topic: "momentum", goal: "ship an optimizer", model: "m" });
     expect(messages[0]!.content).toMatch(/refused_unsupported/);
+    expect(messages[0]!.content).toMatch(/objects with `label`/);
     expect(messages[1]!.content).toContain("momentum");
     expect(messages[1]!.content).toContain("ship an optimizer");
+    expect(messages[1]!.content).toContain('"strands":[{"label"');
   });
 
   it("asks for a JSON scope through the gateway", async () => {

@@ -222,7 +222,7 @@ export function DiagnosticWorkbench({
               {item.options.map((option) => (
                 <label
                   key={option.id}
-                  className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background/40 px-3.5 py-3 text-sm text-ink-muted hover:border-border-strong has-checked:border-accent/60 has-checked:bg-accent/5 has-checked:text-ink"
+                  className="choice"
                 >
                   <input
                     type="radio"
@@ -263,7 +263,7 @@ export function DiagnosticWorkbench({
               inputMode="decimal"
               autoComplete="off"
               placeholder="a single number"
-              className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2.5 font-mono text-sm text-ink placeholder:text-ink-faint/70 sm:max-w-xs"
+              className="field field-mono sm:max-w-xs"
             />
             <p className="mt-1.5 text-xs text-ink-faint">
               Use digits only. Units, if any, are named in the prompt.
@@ -295,7 +295,7 @@ export function DiagnosticWorkbench({
               }}
               rows={8}
               placeholder="Answer in your own words. Structure is welcome; length is not."
-              className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-faint/70"
+              className="field leading-relaxed"
             />
             <div className="mt-1.5 flex items-center justify-between gap-3">
               <p className={`text-xs ${overLimit ? "text-danger" : "text-ink-faint"}`}>
@@ -334,7 +334,7 @@ export function DiagnosticWorkbench({
           type="button"
           onClick={() => submit()}
           disabled={!answer || overLimit || pending || remaining === 0}
-          className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
+          className="btn btn-plein"
         >
           {pending ? "Recording…" : "Submit answer"}
         </button>
@@ -343,7 +343,7 @@ export function DiagnosticWorkbench({
           type="button"
           onClick={skip}
           disabled={!canSkip || pending || remaining === 0}
-          className="rounded-md border border-border px-3.5 py-2.5 text-sm text-ink-muted hover:text-ink disabled:opacity-50"
+          className="btn btn-creux"
           title={canSkip ? undefined : "Skip is disabled after three consecutive skips."}
         >
           Skip / not sure
@@ -356,7 +356,7 @@ export function DiagnosticWorkbench({
               <button
                 type="button"
                 onClick={() => setConfirmFinish(false)}
-                className="rounded-md border border-border px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink"
+                className="btn btn-creux btn-sm"
               >
                 Keep going
               </button>
@@ -364,7 +364,7 @@ export function DiagnosticWorkbench({
                 type="button"
                 onClick={finish}
                 disabled={pending}
-                className="rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1.5 text-xs text-warning hover:bg-warning/20 disabled:opacity-50"
+                className="btn btn-warning btn-sm"
               >
                 Finish now
               </button>
@@ -374,7 +374,7 @@ export function DiagnosticWorkbench({
               type="button"
               onClick={() => setConfirmFinish(true)}
               disabled={pending}
-              className="rounded-md border border-border px-2.5 py-1.5 text-xs text-ink-faint hover:text-ink disabled:opacity-50"
+              className="btn btn-ghost btn-sm disabled:opacity-50"
             >
               Finish
             </button>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { stripNullObjectKeys } from "@/lib/model/normalize";
 import {
   ModelError,
   type JsonRequest,
@@ -38,10 +39,14 @@ type JsonObject = Record<string, unknown>;
  * An OpenAI-compatible chat-completions client.
  *
  * Behaviour that matters for provider portability:
- * - asks for a JSON schema when the endpoint accepts it, and retries once
- *   without `response_format` when a provider rejects the parameter;
- * - validates locally with Zod and makes exactly one repair request that
- *   includes the validation error;
+ * - always includes the JSON Schema contract in the prompt, even when the
+ *   endpoint accepts `response_format` (many providers ignore enforcement);
+ * - sends `response_format` best-effort and retries without it when a provider
+ *   rejects the parameter;
+ * - validates locally with Zod, allowing at most two repair requests that
+ *   repeat the validation error and schema;
+ * - strips null object keys and runs an optional request-level normalizer
+ *   before strict validation;
  * - classifies failures so callers can show a specific remedy.
  */
 export class OpenAICompatibleGateway implements ModelGateway {
@@ -63,16 +68,21 @@ export class OpenAICompatibleGateway implements ModelGateway {
 
   async generateJson<T>(request: JsonRequest<T>): Promise<JsonResult<T>> {
     const schema = providerSchema(request.schema, request.schemaName);
-    const messages: ModelMessage[] = [...request.messages];
+    // Many OpenAI-compatible providers accept `response_format` without
+    // enforcing it. Always state the schema in the prompt so the model sees
+    // the contract even when the provider ignores the parameter.
+    const baseMessages = withSchemaInstruction(request.messages, schema.value);
+    const repairs: ModelMessage[] = [];
     let useResponseFormat = true;
-    let repaired = false;
+    let repairCount = 0;
     let attempts = 0;
+    const maxRepairs = 2;
 
-    for (let call = 0; call <= this.maxRetries + 2; call++) {
+    for (let call = 0; call <= this.maxRetries + maxRepairs + 1; call++) {
       attempts++;
       const body: JsonObject = {
         model: request.model,
-        messages: useResponseFormat ? messages : withSchemaInstruction(messages, schema.value),
+        messages: [...baseMessages, ...repairs],
         temperature: request.temperature ?? 0.2,
         max_tokens: request.maxOutputTokens ?? 4096,
         ...(useResponseFormat
@@ -112,10 +122,10 @@ export class OpenAICompatibleGateway implements ModelGateway {
 
       const parsedResult = tryParseJson(content);
       if (!parsedResult.ok) {
-        if (!repaired) {
-          repaired = true;
-          messages.push({ role: "assistant", content });
-          messages.push({
+        if (repairCount < maxRepairs) {
+          repairCount++;
+          repairs.push({ role: "assistant", content });
+          repairs.push({
             role: "user",
             content:
               "That was not a valid JSON object. Return one JSON object only, with no prose or code fences.",
@@ -125,7 +135,11 @@ export class OpenAICompatibleGateway implements ModelGateway {
         throw parsedResult.error;
       }
 
-      const validated = request.schema.safeParse(parsedResult.value);
+      // Models often emit explicit nulls for optional keys. Null object keys
+      // are equivalent to omitting them for our schemas.
+      const cleaned = stripNullObjectKeys(parsedResult.value);
+      const prepared = request.normalize ? request.normalize(cleaned) : cleaned;
+      const validated = request.schema.safeParse(stripNullObjectKeys(prepared));
 
       if (validated.success) {
         return {
@@ -137,10 +151,10 @@ export class OpenAICompatibleGateway implements ModelGateway {
         };
       }
 
-      if (!repaired) {
-        repaired = true;
-        messages.push({ role: "assistant", content });
-        messages.push({ role: "user", content: repairInstruction(validated.error) });
+      if (repairCount < maxRepairs) {
+        repairCount++;
+        repairs.push({ role: "assistant", content });
+        repairs.push({ role: "user", content: repairInstruction(validated.error, schema.value) });
         continue;
       }
 
@@ -288,20 +302,21 @@ function providerSchema(schema: z.ZodType, name: string): { value: JsonObject } 
 }
 
 function withSchemaInstruction(messages: ModelMessage[], schema: JsonObject): ModelMessage[] {
-  return [
-    ...messages,
-    {
-      role: "system",
-      content: `Respond with one JSON object only, with no prose or code fences. It must validate against this JSON Schema:\n${JSON.stringify(schema)}`,
-    },
-  ];
+  const instruction = `Respond with one JSON object only, with no prose or code fences. It must validate against this JSON Schema:\n${JSON.stringify(schema)}\nOmit optional keys you do not need instead of setting them to null.`;
+  const [first, ...rest] = messages;
+  if (first?.role === "system") {
+    return [{ ...first, content: `${first.content}\n\n${instruction}` }, ...rest];
+  }
+  return [{ role: "system", content: instruction }, ...messages];
 }
 
-function repairInstruction(error: z.ZodError): string {
+function repairInstruction(error: z.ZodError, schema: JsonObject): string {
   return [
     "That JSON did not validate. Fix it and return the corrected JSON object only.",
     "Validation issues:",
     z.prettifyError(error),
+    "It must validate against this JSON Schema:",
+    JSON.stringify(schema),
   ].join("\n");
 }
 

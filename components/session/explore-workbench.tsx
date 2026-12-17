@@ -109,7 +109,7 @@ export function ExploreWorkbench({
             <input
               name="topic"
               defaultValue={topic}
-              className="mt-1.5 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-ink"
+              className="field mt-1.5"
             />
           </label>
           <label className="block">
@@ -118,7 +118,7 @@ export function ExploreWorkbench({
               name="goal"
               defaultValue={goal ?? ""}
               placeholder="be able to …"
-              className="mt-1.5 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-ink placeholder:text-ink-faint/70"
+              className="field mt-1.5 placeholder:text-ink-faint/70"
             />
           </label>
           <div className="sm:col-span-2">
@@ -182,7 +182,7 @@ function QuestButton({ kind }: { kind: QuestKind }) {
       type="submit"
       disabled={pending}
       aria-label={`Open the ${kind} side quest`}
-      className="w-full rounded-md border border-accent/50 bg-accent/10 px-3 py-2 text-sm font-medium text-accent hover:bg-accent/20 disabled:opacity-60"
+      className="btn btn-creux btn-block"
     >
       {pending ? "Writing the lesson…" : "Open this side quest"}
     </button>
@@ -195,7 +195,7 @@ function RelatedButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-border bg-background/60 px-4 py-2.5 text-sm text-ink-muted hover:border-accent/40 hover:text-ink disabled:opacity-60"
+      className="btn btn-creux"
     >
       {pending ? "Creating the session…" : "Start the linked session"}
     </button>
@@ -208,7 +208,7 @@ function CloseButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-border px-4 py-2.5 text-sm text-ink-muted hover:border-accent/40 hover:text-ink disabled:opacity-60"
+      className="btn btn-creux disabled:opacity-60"
     >
       {pending ? "Closing…" : "Complete the session"}
     </button>

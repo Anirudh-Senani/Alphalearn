@@ -28,13 +28,31 @@ test.beforeAll(async () => {
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", () => {
       const raw = Buffer.concat(chunks).toString("utf8");
+      const drifted = raw.includes("drift-tolerant momentum");
       const content = raw.includes("synthetic opioid")
         ? JSON.stringify({
             verdict: "refused_unsafe",
             refusalReason: "safety",
             refusalMessage: "This request is outside what the harness will teach.",
           })
-        : JSON.stringify(proposal);
+        : JSON.stringify(
+            drifted
+              ? {
+                  verdict: "Accepted",
+                  goal: "be able to explain momentum from first principles",
+                  strands: [
+                    "The update rule",
+                    { name: "Why it helps", description: null },
+                    { title: "Choosing beta", description: "Ranges and failure modes." },
+                  ],
+                  prerequisites: null,
+                  depth: "Working implementation.",
+                  clarifyingQuestion: null,
+                  refusalReason: null,
+                  refusalMessage: null,
+                }
+              : proposal,
+          );
 
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -90,6 +108,21 @@ test("proposes, edits and accepts a scope into a timed diagnostic", async ({ pag
   await expect(page.getByRole("heading", { name: "Diagnostic", level: 2 })).toBeVisible();
   await expect(page.getByRole("list", { name: "Session phases" })).toContainText("Diagnostic");
   await expect(page.getByText("A timed adaptive test.", { exact: false })).toBeVisible();
+});
+
+test("normalises drifted model JSON before showing the scope", async ({ page }) => {
+  await configureProvider(page);
+  await startTopic(page, "drift-tolerant momentum");
+
+  await page.getByRole("button", { name: "Propose scope" }).click();
+  await expect(page.getByText("The update rule")).toBeVisible();
+  await expect(page.getByText("Why it helps")).toBeVisible();
+  await expect(page.getByText("Choosing beta")).toBeVisible();
+  await expect(page.getByText("Ranges and failure modes.")).toBeVisible();
+  await expect(page.getByLabel("Goal")).toHaveValue(
+    "be able to explain momentum from first principles",
+  );
+  await expect(page.getByRole("button", { name: "Accept scope & start diagnostic" })).toBeVisible();
 });
 
 test("shows a refusal instead of an accept control", async ({ page }) => {

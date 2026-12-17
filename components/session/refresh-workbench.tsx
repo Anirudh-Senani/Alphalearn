@@ -113,7 +113,7 @@ export function RefreshWorkbench({
               {item.options.map((option) => (
                 <label
                   key={option.id}
-                  className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background/40 px-3.5 py-3 text-sm text-ink-muted hover:border-accent/40 has-checked:border-accent/60 has-checked:bg-accent/5 has-checked:text-ink"
+                  className="choice"
                 >
                   <input
                     type="radio"
@@ -142,7 +142,7 @@ export function RefreshWorkbench({
               inputMode="decimal"
               autoComplete="off"
               placeholder="a single number"
-              className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2.5 font-mono text-sm text-ink placeholder:text-ink-faint/70 sm:max-w-xs"
+              className="field field-mono sm:max-w-xs"
             />
           </div>
         ) : null}
@@ -153,7 +153,7 @@ export function RefreshWorkbench({
           type="button"
           onClick={() => void submit()}
           disabled={!answer || pending}
-          className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
+          className="btn btn-plein"
         >
           {pending ? "Recording…" : index === total ? "Submit and see the report" : "Submit answer"}
         </button>
@@ -189,7 +189,7 @@ function StopButton({ kind }: { kind: RefreshKind }) {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-border px-3 py-2 text-xs text-ink-faint hover:text-ink-muted disabled:opacity-60"
+      className="btn btn-ghost btn-sm"
     >
       {pending ? "Stopping…" : kind === "review" ? "Stop review" : "Stop warm-up"}
     </button>

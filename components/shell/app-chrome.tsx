@@ -70,9 +70,9 @@ export function AppChrome({ sessions, dataDir, children }: AppChromeProps) {
       <aside
         aria-label="Workspace"
         data-collapsed={collapsed}
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface/60 md:flex ${
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface/55 backdrop-blur-sm md:flex ${
           collapsed ? "w-16" : "w-72"
-        } transition-[width] duration-200`}
+        } transition-[width] duration-300 [transition-timing-function:var(--ease-in-out)]`}
       >
         <SidebarContent
           collapsed={collapsed}
@@ -90,16 +90,18 @@ export function AppChrome({ sessions, dataDir, children }: AppChromeProps) {
 
       <div
         aria-hidden={!mobileOpen}
-        className={`fixed inset-0 z-40 bg-black/60 md:hidden ${mobileOpen ? "" : "pointer-events-none opacity-0"} transition-opacity`}
+        className={`fixed inset-0 z-40 bg-black/65 backdrop-blur-[2px] md:hidden ${
+          mobileOpen ? "" : "pointer-events-none opacity-0"
+        } transition-opacity duration-200`}
         onClick={() => setMobileOpen(false)}
       />
 
       <aside
         aria-label="Workspace"
         aria-hidden={!mobileOpen}
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-border bg-surface md:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-border bg-surface shadow-2xl md:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
-        } transition-transform duration-200`}
+        } transition-transform duration-300 [transition-timing-function:var(--ease-out-expo)]`}
       >
         <SidebarContent
           collapsed={false}
@@ -114,18 +116,21 @@ export function AppChrome({ sessions, dataDir, children }: AppChromeProps) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-border px-4 py-3 md:hidden">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/80 px-4 py-3 backdrop-blur-xl md:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="rounded-md border border-border px-2 py-1 text-ink-muted"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-ink-muted transition-colors hover:border-border-strong hover:text-ink"
             aria-label="Open navigation"
           >
             <MenuIcon />
           </button>
           <span className="serif-title text-lg">AlphaLearn</span>
+          <span className="mono-label ml-auto">Local</span>
         </header>
-        <main className="min-w-0 flex-1">{children}</main>
+        <main id="main-content" className="min-w-0 flex-1">
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -153,13 +158,20 @@ function SidebarContent({
   return (
     <>
       <div className="flex items-start justify-between gap-2 px-4 pb-4 pt-5">
-        <Link href="/" className="min-w-0">
+        <Link href="/" className="group min-w-0">
           {collapsed ? (
-            <span className="serif-title block text-xl leading-none">A</span>
+            <span className="serif-title flex h-8 w-8 items-center justify-center rounded-lg border border-accent/35 bg-accent/10 text-lg leading-none text-accent">
+              A
+            </span>
           ) : (
             <>
-              <span className="serif-title block text-2xl leading-none">AlphaLearn</span>
-              <span className="mono-label mt-2 block text-[0.625rem]">Local harness</span>
+              <span className="flex items-center gap-2.5">
+                <span aria-hidden className="h-2 w-2 rounded-full bg-accent shadow-[0_0_12px_rgba(215,181,109,0.55)]" />
+                <span className="serif-title block text-[1.35rem] leading-none">AlphaLearn</span>
+              </span>
+              <span className="mono-label mt-2 block pl-[1.125rem] text-[0.625rem]">
+                Evidence-first harness
+              </span>
             </>
           )}
         </Link>
@@ -168,7 +180,7 @@ function SidebarContent({
           onClick={onToggle}
           aria-label={toggleLabel ?? (collapsed ? "Expand sidebar" : "Collapse sidebar")}
           aria-expanded={!collapsed}
-          className={`mt-1 rounded-md border border-transparent p-1.5 text-ink-faint hover:border-border hover:text-ink ${
+          className={`mt-1 rounded-lg border border-transparent p-1.5 text-ink-faint transition-colors hover:border-border hover:bg-surface-strong/60 hover:text-ink ${
             mobile ? "" : "hidden md:block"
           }`}
         >
@@ -258,8 +270,12 @@ function SidebarContent({
           <p className="mt-1 truncate font-mono text-[0.6875rem] text-ink-faint" title={dataDir}>
             {dataDir}
           </p>
-          <p className="mt-2 text-[0.6875rem] text-ink-faint">
-            Press <kbd className="rounded border border-border px-1">[</kbd> to collapse
+          <p className="mt-2 flex items-center gap-1.5 text-[0.6875rem] text-ink-faint">
+            Press{" "}
+            <kbd className="rounded border border-border bg-background/60 px-1 font-mono text-[0.625rem] text-ink-muted">
+              [
+            </kbd>{" "}
+            to collapse
           </p>
         </div>
       )}
@@ -285,13 +301,19 @@ function NavLink({
       href={href}
       aria-current={active ? "page" : undefined}
       title={collapsed ? label : undefined}
-      className={`flex items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors ${
+      className={`relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors duration-200 ${
         active
-          ? "bg-surface-strong text-ink"
-          : "text-ink-muted hover:bg-surface-strong/60 hover:text-ink"
+          ? "bg-surface-strong/85 text-ink"
+          : "text-ink-muted hover:bg-surface-strong/50 hover:text-ink"
       } ${collapsed ? "justify-center" : ""}`}
     >
-      <span className="text-ink-faint" aria-hidden>
+      {active ? (
+        <span
+          aria-hidden
+          className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-accent"
+        />
+      ) : null}
+      <span className={active ? "text-accent" : "text-ink-faint"} aria-hidden>
         {icon}
       </span>
       {collapsed ? <span className="sr-only">{label}</span> : <span>{label}</span>}
@@ -314,14 +336,17 @@ function SessionRow({
         href={`/sessions/${session.id}`}
         aria-current={active ? "page" : undefined}
         title={collapsed ? session.title : undefined}
-        className={`block rounded-md py-2 transition-colors ${
+        className={`relative block rounded-lg py-2 transition-colors duration-200 ${
           collapsed ? "px-0 text-center" : "px-2.5"
-        } ${active ? "bg-surface-strong" : "hover:bg-surface-strong/60"}`}
+        } ${active ? "bg-surface-strong/85" : "hover:bg-surface-strong/50"}`}
       >
         {collapsed ? (
-          <span className="mono-label text-[0.625rem] text-ink-muted">
-            {session.title.slice(0, 2).toUpperCase()}
-          </span>
+          <>
+            <span aria-hidden className="mono-label text-[0.625rem] text-ink-muted">
+              {session.title.slice(0, 2).toUpperCase()}
+            </span>
+            <span className="sr-only">{session.title}</span>
+          </>
         ) : (
           <>
             <span className="block truncate text-sm text-ink">{session.title}</span>
@@ -330,7 +355,7 @@ function SessionRow({
             </span>
             <span className="mt-1.5 block h-px w-full bg-border" aria-hidden>
               <span
-                className="block h-px bg-accent/70"
+                className="block h-px bg-accent/80 transition-[width] duration-500 [transition-timing-function:var(--ease-out-expo)]"
                 style={{ width: `${session.status === "complete" ? 100 : phaseProgress(session.phase)}%` }}
               />
             </span>

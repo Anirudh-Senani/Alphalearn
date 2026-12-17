@@ -47,6 +47,20 @@ replace professional judgement in regulated fields.
 8. **No dark patterns.** No streak loss, shaming, fake urgency, or rewards for raw correct
    answers.
 
+## Model-authored output
+
+When a model proposes structured content, treat the response as untrusted input:
+
+- send the JSON Schema contract in the prompt on every call; compatible endpoints may accept
+  `response_format` but ignore enforcement;
+- parse and validate locally against a strict schema before showing or storing the result;
+- strip null optional keys and normalise known harmless drift (aliases, casing, string list
+  entries) at the model boundary, without relaxing stored domain objects;
+- on a parse or validation failure, allow at most two repairs that repeat the errors and the
+  full schema; never loop indefinitely;
+- if validation still fails, surface a specific error and leave learner state and progression
+  unchanged.
+
 ## Phase 0 — Scope
 
 Collect the minimum:

@@ -33,14 +33,14 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
-      <header className="border-b border-border pb-5">
+      <header data-reveal className="border-b border-border pb-5">
         <div className="flex items-baseline justify-between gap-4">
-          <Link href="/" className="mono-label hover:text-ink">
+          <Link href="/" className="mono-label transition-colors hover:text-ink">
             ← Home
           </Link>
           <span className="mono-label">Completed topic</span>
         </div>
-        <h1 className="serif-title mt-4 text-3xl leading-tight sm:text-4xl">{view.session.title}</h1>
+        <h1 className="t-section mt-4">{view.session.title}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
           {view.session.goal ?? view.session.topic}
         </p>
@@ -89,13 +89,13 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
               <Link
                 href={`/sessions/${view.session.id}`}
-                className="rounded-md border border-border px-4 py-2 text-sm text-ink-muted hover:border-accent/40 hover:text-ink"
+                className="btn btn-creux"
               >
                 Open the completed session
               </Link>
               <Link
                 href="/"
-                className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2 text-sm font-medium text-accent hover:bg-accent/25"
+                className="btn btn-plein btn-md"
               >
                 Back to Home
               </Link>

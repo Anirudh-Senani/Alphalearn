@@ -1,7 +1,11 @@
 import type { LearningPath, PathNode, Profile, Scope } from "@/lib/domain/schemas";
 import { requiredNodes } from "@/lib/final/rules";
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
-import { BlueprintProposalSchema, type BlueprintProposal } from "@/lib/diagnostic/blueprint";
+import {
+  BlueprintProposalSchema,
+  normalizeBlueprintProposalInput,
+  type BlueprintProposal,
+} from "@/lib/diagnostic/blueprint";
 
 export interface FinalReviewRequest {
   path: LearningPath;
@@ -96,6 +100,7 @@ export async function authorFinalReview(
     messages: finalReviewMessages(request),
     schema: BlueprintProposalSchema,
     schemaName: "final_review",
+    normalize: normalizeBlueprintProposalInput,
     maxOutputTokens: 8000,
     temperature: 0.4,
     signal: request.signal,

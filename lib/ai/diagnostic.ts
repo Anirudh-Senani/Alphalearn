@@ -1,5 +1,9 @@
 import type { Scope } from "@/lib/domain/schemas";
-import { BlueprintProposalSchema, type BlueprintProposal } from "@/lib/diagnostic/blueprint";
+import {
+  BlueprintProposalSchema,
+  normalizeBlueprintProposalInput,
+  type BlueprintProposal,
+} from "@/lib/diagnostic/blueprint";
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
 
 export interface BlueprintRequest {
@@ -67,6 +71,7 @@ export async function authorBlueprint(
     messages: blueprintMessages(request.scope),
     schema: BlueprintProposalSchema,
     schemaName: "diagnostic_blueprint",
+    normalize: normalizeBlueprintProposalInput,
     maxOutputTokens: 8000,
     temperature: 0.35,
     signal: request.signal,

@@ -46,7 +46,7 @@ export default async function Home() {
       </header>
 
       {reviewsDue.length > 0 ? (
-        <section className="mt-8 rounded-md border border-warning/40 bg-warning/5 p-5">
+        <section data-reveal className="mt-8 rounded-xl border border-warning/40 bg-warning/5 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="mono-label text-warning">Reviews due</h2>
             <span className="font-mono text-[0.6875rem] text-ink-faint">
@@ -72,7 +72,7 @@ export default async function Home() {
       ) : null}
 
       {overdueReviews.length > 0 ? (
-        <section className="mt-8 rounded-md border border-danger/40 bg-danger/5 p-5">
+        <section data-reveal className="mt-8 rounded-xl border border-danger/40 bg-danger/5 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="mono-label text-danger">Overdue review</h2>
             <span className="font-mono text-[0.6875rem] text-ink-faint">
@@ -98,7 +98,7 @@ export default async function Home() {
       ) : null}
 
       {warmUps.length > 0 ? (
-        <section className="mt-8 rounded-md border border-accent/30 bg-accent/5 p-5">
+        <section data-reveal className="mt-8 rounded-xl border border-accent/30 bg-accent/5 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="mono-label text-accent">Resume with warm-up</h2>
             <span className="font-mono text-[0.6875rem] text-ink-faint">
@@ -126,12 +126,10 @@ export default async function Home() {
       {current ? (
         <ContinueCard session={current} />
       ) : (
-        <section className="py-14">
-          <p className="mono-label mb-4">Start here</p>
-          <h1 className="serif-title max-w-3xl text-5xl leading-[1.03] sm:text-6xl">
-            What do you want to be able to do?
-          </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-muted">
+        <section data-reveal-group className="py-14 sm:py-20">
+          <p className="mono-label mb-5">Start here</p>
+          <h1 className="t-hero max-w-4xl">What do you want to be able to do?</h1>
+          <p className="mt-6 max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
             Name a topic. AlphaLearn diagnoses where you actually are, shows its working
             theory, and lets you correct it before the path changes.
           </p>
@@ -154,7 +152,7 @@ export default async function Home() {
           </div>
           <ul className="divide-y divide-border border-y border-border">
             {sessions.map((session) => (
-              <li key={session.id}>
+              <li key={session.id} data-reveal>
                 <Link
                   href={`/sessions/${session.id}`}
                   className="flex items-baseline justify-between gap-4 py-3 transition-colors hover:text-accent"
@@ -188,7 +186,7 @@ function ContinueCard({ session }: { session: SessionManifest }) {
   const progress = phaseProgress(session.phase);
   const warmUp = needsWarmUp(session.lastActivityAt);
   return (
-    <section className="mt-10">
+    <section data-reveal className="mt-10">
       <div className="flex items-baseline justify-between">
         <h2 className="mono-label">Continue</h2>
         <span className="font-mono text-[0.6875rem] text-ink-faint">{relativeTime(session.updatedAt)}</span>

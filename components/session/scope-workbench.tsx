@@ -81,7 +81,7 @@ export function ScopeWorkbench({
         <div className="mt-5 flex flex-wrap gap-2">
           <Link
             href="/#start"
-            className="rounded-md border border-accent/50 bg-accent/15 px-3.5 py-2 text-sm text-accent hover:bg-accent/25"
+            className="btn btn-plein btn-md"
           >
             Try another topic
           </Link>
@@ -111,7 +111,7 @@ export function ScopeWorkbench({
           name="goal"
           value={goal}
           onChange={(event) => setGoal(event.target.value)}
-          className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2.5 text-[0.9375rem] text-ink"
+          className="field field-lg"
         />
 
         <div className="mt-5">
@@ -160,7 +160,7 @@ export function ScopeWorkbench({
             name="depth"
             value={depth}
             onChange={(event) => setDepth(event.target.value)}
-            className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-ink"
+            className="field"
           />
         </div>
 
@@ -177,7 +177,7 @@ export function ScopeWorkbench({
               value={answer}
               onChange={(event) => setAnswer(event.target.value)}
               placeholder="Optional. Leave blank if it does not matter yet."
-              className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-ink placeholder:text-ink-faint/70"
+              className="field"
             />
           </div>
         ) : null}
@@ -223,7 +223,7 @@ export function ScopeWorkbench({
           <input type="hidden" name="sessionId" value={sessionId} />
           <button
             type="submit"
-            className="rounded-md border border-border px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink"
+            className="btn btn-creux btn-sm"
           >
             Propose a different scope
           </button>
@@ -240,7 +240,7 @@ function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: st
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm text-accent hover:bg-accent/25 disabled:opacity-60"
+      className="btn btn-plein"
     >
       {pending ? pendingLabel : label}
     </button>
@@ -253,7 +253,7 @@ function AcceptButton() {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25 disabled:opacity-60"
+      className="btn btn-plein"
     >
       {pending ? "Starting…" : "Accept scope & start diagnostic"}
     </button>

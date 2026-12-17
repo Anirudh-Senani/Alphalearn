@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { AssessmentItem, Grading } from "@/lib/domain/schemas";
+import { isRecord, numberValue, optionalTextValue } from "@/lib/model/normalize";
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
 
 export const GradeProposalSchema = z.object({
@@ -18,6 +19,24 @@ export const GradeProposalSchema = z.object({
 });
 
 export type GradeProposal = z.infer<typeof GradeProposalSchema>;
+
+export function normalizeGradeProposalInput(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  const criterionScores = Array.isArray(raw.criterionScores)
+    ? raw.criterionScores
+        .filter((entry) => entry !== null && entry !== undefined)
+        .map((entry) => {
+          if (!isRecord(entry)) return entry;
+          return {
+            ...entry,
+            criterion: typeof entry.criterion === "string" ? entry.criterion.trim() : entry.criterion,
+            score: numberValue(entry.score),
+            note: optionalTextValue(entry.note),
+          };
+        })
+    : raw.criterionScores;
+  return { ...raw, criterionScores };
+}
 
 export interface WrittenGradeRequest {
   item: AssessmentItem;
@@ -70,6 +89,7 @@ export async function gradeWritten(
     messages: gradingMessages({ item: request.item, answer: request.answer }),
     schema: GradeProposalSchema,
     schemaName: "written_grade",
+    normalize: normalizeGradeProposalInput,
     maxOutputTokens: 1200,
     temperature: 0,
     signal: request.signal,

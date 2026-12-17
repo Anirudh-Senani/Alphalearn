@@ -9,6 +9,13 @@ import {
   type PathNode,
   type Scope,
 } from "@/lib/domain/schemas";
+import {
+  enumValue,
+  isRecord,
+  numberValue,
+  objectList,
+  optionalTextValue,
+} from "@/lib/model/normalize";
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
 
 const CapabilitySchema = z.enum([
@@ -58,6 +65,26 @@ export const LessonProposalSchema = z.object({
 });
 
 export type LessonProposal = z.infer<typeof LessonProposalSchema>;
+
+export function normalizeLessonProposalInput(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  const checks = objectList(raw.checks, (check) => ({
+    ...check,
+    type: enumValue(check.type),
+    capability: enumValue(check.capability),
+    prompt: typeof check.prompt === "string" ? check.prompt.trim() : check.prompt,
+    options: objectList(check.options, (option) => ({
+      label: typeof option.label === "string" ? option.label.trim() : option.label,
+      misconception: optionalTextValue(option.misconception),
+    })),
+    correctIndex: numberValue(check.correctIndex),
+    answer: numberValue(check.answer),
+    tolerance: numberValue(check.tolerance),
+    explanation:
+      typeof check.explanation === "string" ? check.explanation.trim() : check.explanation,
+  }));
+  return { ...raw, checks };
+}
 
 export interface LessonRequest {
   node: PathNode;
@@ -130,6 +157,7 @@ export async function proposeLesson(
     messages: lessonMessages(request),
     schema: LessonProposalSchema,
     schemaName: "lesson_step",
+    normalize: normalizeLessonProposalInput,
     maxOutputTokens: 4000,
     temperature: 0.4,
     signal: request.signal,

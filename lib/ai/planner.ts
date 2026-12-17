@@ -7,6 +7,7 @@ import {
   type Profile,
   type Scope,
 } from "@/lib/domain/schemas";
+import { enumValue, isRecord, numberValue, strandIdValue } from "@/lib/model/normalize";
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
 
 export const PlanProposalSchema = z.object({
@@ -24,6 +25,35 @@ export const PlanProposalSchema = z.object({
     .min(1)
     .max(14),
 });
+
+export function normalizePlanProposalInput(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  const nodes = Array.isArray(raw.nodes)
+    ? raw.nodes
+        .filter((node) => node !== null && node !== undefined)
+        .map((node) => {
+          if (!isRecord(node)) return node;
+          return {
+            ...node,
+            strandId: strandIdValue(node.strandId),
+            kind: enumValue(node.kind),
+            targetTier: numberValue(node.targetTier),
+            reason: typeof node.reason === "string" ? node.reason.trim() : node.reason,
+            requiresStrandIds: Array.isArray(node.requiresStrandIds)
+              ? node.requiresStrandIds.filter((id) => id !== null && id !== undefined).map(strandIdValue)
+              : rawList(node.requiresStrandIds),
+            activityTypes: Array.isArray(node.activityTypes)
+              ? node.activityTypes.filter((type) => type !== null && type !== undefined).map((type) => enumValue(type))
+              : rawList(node.activityTypes),
+          };
+        })
+    : raw.nodes;
+  return { ...raw, nodes };
+}
+
+function rawList(value: unknown): unknown {
+  return value === null || value === undefined ? [] : value;
+}
 
 export type PlanProposal = z.infer<typeof PlanProposalSchema>;
 
@@ -124,6 +154,7 @@ export async function proposePath(
     messages: planMessages(request),
     schema: PlanProposalSchema,
     schemaName: "learning_path",
+    normalize: normalizePlanProposalInput,
     maxOutputTokens: 3000,
     temperature: 0.3,
     signal: request.signal,

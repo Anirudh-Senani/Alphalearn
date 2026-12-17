@@ -1,6 +1,36 @@
 import { z } from "zod";
 
 import { ScopeSchema, type Scope } from "@/lib/domain/schemas";
+import {
+  enumValue,
+  isRecord,
+  objectList,
+  optionalTextValue,
+  stringList,
+  stripNullObjectKeys,
+  textValue,
+} from "@/lib/model/normalize";
+
+const VERDICT_ALIASES: Record<string, string> = {
+  accept: "accepted",
+  approve: "accepted",
+  approved: "accepted",
+};
+
+const REFUSAL_REASONS: Record<string, string> = {
+  safety: "safety",
+  unsafe: "safety",
+  harm: "safety",
+  harmful: "safety",
+  support: "support",
+  unsupported: "support",
+  not_verifiable: "support",
+  unverifiable: "support",
+  verifiability: "support",
+  regulated_advice: "regulated_advice",
+  regulated: "regulated_advice",
+  professional_advice: "regulated_advice",
+};
 
 /** What the model is allowed to propose. The host owns ids, timing and version. */
 export const ScopeProposalSchema = z.object({
@@ -23,6 +53,64 @@ export const ScopeProposalSchema = z.object({
 });
 
 export type ScopeProposal = z.infer<typeof ScopeProposalSchema>;
+
+/**
+ * Normalise common provider drift before validating a scope proposal:
+ * string strands, name/title aliases, null optionals, casing, and
+ * contradictory refusal fields.
+ */
+export function normalizeScopeProposalInput(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+
+  const verdict = enumValue(raw.verdict, VERDICT_ALIASES);
+  const refusalKey = typeof raw.refusalReason === "string" ? enumValue(raw.refusalReason) : undefined;
+  const refusalReason =
+    typeof refusalKey === "string" ? REFUSAL_REASONS[refusalKey] : undefined;
+
+  const strands = Array.isArray(raw.strands)
+    ? raw.strands
+        .filter((strand) => strand !== null && strand !== undefined)
+        .map((strand) => {
+          if (typeof strand === "string") return { label: strand.trim() };
+          if (!isRecord(strand)) return strand;
+          return {
+            label: textValue(strand.label ?? strand.name ?? strand.title),
+            description: optionalTextValue(
+              strand.description ?? strand.detail ?? strand.summary,
+            ),
+          };
+        })
+    : raw.strands;
+
+  const proposal: Record<string, unknown> = {
+    verdict,
+    goal: typeof raw.goal === "string" ? raw.goal.trim() : (raw.goal ?? ""),
+    strands,
+    prerequisites: stringList(raw.prerequisites),
+    depth: optionalTextValue(raw.depth),
+    clarifyingQuestion: optionalTextValue(raw.clarifyingQuestion),
+    refusalReason,
+    refusalMessage: optionalTextValue(raw.refusalMessage),
+  };
+
+  if (verdict === "accepted") {
+    delete proposal.refusalReason;
+    delete proposal.refusalMessage;
+  } else {
+    // A refusal stores no teaching strands.
+    proposal.goal = "";
+    proposal.strands = [];
+  }
+
+  return proposal;
+}
+
+/** Normalise and validate a raw scope proposal (used by tests and offline replay). */
+export function parseScopeProposal(raw: unknown): ScopeProposal {
+  return ScopeProposalSchema.parse(
+    stripNullObjectKeys(normalizeScopeProposalInput(stripNullObjectKeys(raw))),
+  );
+}
 
 export interface ScopeFromProposalOptions {
   diagnosticBudgetSeconds?: number;
@@ -50,7 +138,7 @@ export function scopeFromProposal(
   const scope = ScopeSchema.parse({
     version: 1,
     goal: accepted ? proposal.goal : "Not accepted",
-    strands: proposal.strands.map((strand, index) => ({
+    strands: (accepted ? proposal.strands : []).map((strand, index) => ({
       id: `strand_${index + 1}`,
       label: strand.label,
       description: strand.description,
@@ -64,8 +152,8 @@ export function scopeFromProposal(
         }
       : undefined,
     verdict: proposal.verdict,
-    refusalReason: proposal.refusalReason,
-    refusalMessage: proposal.refusalMessage,
+    refusalReason: accepted ? undefined : proposal.refusalReason,
+    refusalMessage: accepted ? undefined : proposal.refusalMessage,
     diagnosticBudgetSeconds: budget,
   });
 

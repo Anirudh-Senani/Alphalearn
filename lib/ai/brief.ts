@@ -4,6 +4,14 @@ import {
   InstrumentBriefSchema,
   type InstrumentBrief,
 } from "@/lib/artifact/spec";
+import {
+  enumValue,
+  isRecord,
+  numberValue,
+  objectList,
+  optionalTextValue,
+  stringList,
+} from "@/lib/model/normalize";
 import type { PathNode, Profile, Scope } from "@/lib/domain/schemas";
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
 
@@ -17,6 +25,28 @@ const BriefProposalSchema = z.object({
   successCriteria: InstrumentBriefSchema.shape.successCriteria,
   probes: InstrumentBriefSchema.shape.probes,
 });
+
+function normalizeBriefProposalInput(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  const parameters = objectList(raw.parameters, (parameter) => ({
+    ...parameter,
+    name: typeof parameter.name === "string" ? parameter.name.trim() : parameter.name,
+    label: typeof parameter.label === "string" ? parameter.label.trim() : parameter.label,
+    min: numberValue(parameter.min),
+    max: numberValue(parameter.max),
+    step: numberValue(parameter.step),
+    unit: optionalTextValue(parameter.unit),
+  }));
+  const probes = objectList(raw.probes, (probe) => ({
+    ...probe,
+    param: typeof probe.param === "string" ? probe.param.trim() : probe.param,
+    from: numberValue(probe.from),
+    to: numberValue(probe.to),
+    key: typeof probe.key === "string" ? probe.key.trim() : probe.key,
+    direction: enumValue(probe.direction),
+  }));
+  return { ...raw, parameters, probes, successCriteria: stringList(raw.successCriteria) };
+}
 
 export interface BriefRequest {
   node: PathNode;
@@ -93,6 +123,7 @@ export async function proposeBrief(
     messages: briefMessages(request),
     schema: BriefProposalSchema,
     schemaName: "instrument_brief",
+    normalize: normalizeBriefProposalInput,
     maxOutputTokens: 2000,
     temperature: 0.3,
     signal: request.signal,

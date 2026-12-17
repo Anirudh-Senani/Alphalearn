@@ -38,6 +38,16 @@ reference implementations have different licenses:
 This ADR records an engineering decision, not legal advice. If the project becomes commercial
 or the license obligations become unclear, obtain legal review.
 
+## Provenance update (2026-12-17)
+
+- The two-pane shell, phase workbenches, model gateway and prompt-first structured-output layer
+  are original implementations informed by observed behaviour and the project's own
+  specifications. No LearnHarness source files have been copied into the repository for them.
+- The UI adaptation references `skills/sandflow-ui-system/` documentation and `docs/adr/0005-ui-system-and-motion.md`;
+  only the token/motion approach is adapted, with no third-party application code or assets.
+- If any future LearnHarness primitive is copied or adapted, record its source file, commit and
+  the nature of the change here before merging.
+
 ## Consequences
 
 - We can reuse LearnHarness code where it genuinely saves time, provided attribution and AGPL

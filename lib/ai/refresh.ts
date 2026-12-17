@@ -8,6 +8,14 @@ import {
   type RefreshKind,
   type Scope,
 } from "@/lib/domain/schemas";
+import {
+  enumValue,
+  isRecord,
+  numberValue,
+  objectList,
+  optionalTextValue,
+  strandIdValue,
+} from "@/lib/model/normalize";
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
 
 export const RefreshProposalSchema = z.object({
@@ -39,6 +47,39 @@ export const RefreshProposalSchema = z.object({
     .min(1)
     .max(24),
 });
+
+export function normalizeRefreshProposalInput(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+
+  const items = objectList(raw.items, (item) => {
+    const rawStrandIds = item.strandIds;
+    const strandIds =
+      typeof rawStrandIds === "string" || typeof rawStrandIds === "number"
+        ? [strandIdValue(rawStrandIds)]
+        : Array.isArray(rawStrandIds)
+          ? rawStrandIds.map(strandIdValue)
+          : rawStrandIds;
+    return {
+      ...item,
+      strandIds,
+      capability: enumValue(item.capability),
+      tier: numberValue(item.tier),
+      type: enumValue(item.type),
+      prompt: typeof item.prompt === "string" ? item.prompt.trim() : item.prompt,
+      options: objectList(item.options, (option) => ({
+        label: typeof option.label === "string" ? option.label.trim() : option.label,
+        misconception: optionalTextValue(option.misconception),
+      })),
+      correctIndex: numberValue(item.correctIndex),
+      numericAnswer: numberValue(item.numericAnswer),
+      tolerance: numberValue(item.tolerance),
+      unit: optionalTextValue(item.unit),
+      expectedSeconds: numberValue(item.expectedSeconds),
+    };
+  });
+
+  return { ...raw, items };
+}
 
 export type RefreshProposal = z.infer<typeof RefreshProposalSchema>;
 
@@ -151,6 +192,7 @@ export async function authorRefreshQuiz(
     messages: refreshMessages(request),
     schema: RefreshProposalSchema,
     schemaName: request.kind === "warm_up" ? "warm_up_quiz" : "review_quiz",
+    normalize: normalizeRefreshProposalInput,
     maxOutputTokens: 5000,
     temperature: 0.4,
     signal: request.signal,

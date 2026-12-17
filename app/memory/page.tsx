@@ -39,9 +39,9 @@ export default async function MemoryPage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-6 py-10 sm:px-10">
-      <header className="border-b border-border pb-5">
+      <header data-reveal className="border-b border-border pb-5">
         <p className="mono-label">Memory</p>
-        <h1 className="serif-title mt-2 text-4xl">Persistent memory</h1>
+        <h1 className="t-section mt-2">Persistent memory</h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-muted">
           Carry sessions read and update this record. Fresh-start sessions never touch it. Every
           pattern is a labelled hypothesis with provenance, waits for a minimum evidence
@@ -72,7 +72,7 @@ export default async function MemoryPage() {
         ) : (
           <ul className="mt-3 space-y-3">
             {snapshot.activePatterns.map((pattern) => (
-              <li key={pattern.id} className="quiet-panel p-5">
+              <li key={pattern.id} data-reveal className="quiet-panel p-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="mono-label text-accent">{pattern.label}</span>
                   <span className="font-mono text-[0.6875rem] text-ink-faint tabular-nums">
@@ -121,10 +121,7 @@ export default async function MemoryPage() {
                   </span>
                   <form action={restorePatternAction}>
                     <input type="hidden" name="patternId" value={pattern.id} />
-                    <button
-                      type="submit"
-                      className="rounded border border-border px-2 py-1 text-[0.6875rem] text-ink-muted hover:border-accent/40 hover:text-ink"
-                    >
+                    <button type="submit" className="btn btn-ghost btn-sm">
                       Restore
                     </button>
                   </form>
@@ -198,7 +195,7 @@ export default async function MemoryPage() {
         )}
       </section>
 
-      <section className="quiet-panel mt-10 p-6">
+      <section data-reveal className="quiet-panel mt-10 p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="serif-title text-xl">Advanced analysis</h2>
           <span className={`mono-label ${snapshot.gate.met ? "text-success" : "text-ink-faint"}`}>
@@ -215,7 +212,7 @@ export default async function MemoryPage() {
         {snapshot.advanced.length > 0 ? (
           <div className="mt-5 space-y-4 border-t border-border pt-4">
             {snapshot.advanced.map((file) => (
-              <article key={file.id} className="rounded-md border border-border bg-background/50 p-4">
+              <article key={file.id} className="rounded-xl border border-border bg-background/50 p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-mono text-[0.6875rem] text-ink-faint">
                     learner/advanced/{file.id}.md
@@ -233,7 +230,7 @@ export default async function MemoryPage() {
         ) : null}
       </section>
 
-      <section className="quiet-panel mt-10 p-6">
+      <section data-reveal className="quiet-panel mt-10 p-6">
         <h2 className="serif-title text-xl">Data</h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
           Everything lives in plain files under the data directory: session event logs, reports,
@@ -244,7 +241,7 @@ export default async function MemoryPage() {
           <a
             href="/api/export"
             download="alphalearn-export.json"
-            className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2 text-sm font-medium text-accent hover:bg-accent/25"
+            className="btn btn-plein btn-md"
           >
             Export all data (JSON)
           </a>
@@ -273,7 +270,7 @@ function DismissButton() {
   return (
     <button
       type="submit"
-      className="rounded border border-border px-2.5 py-1 text-[0.6875rem] text-ink-faint hover:border-accent/40 hover:text-ink"
+      className="btn btn-ghost btn-sm"
     >
       Dismiss
     </button>
@@ -284,7 +281,7 @@ function ResetButton() {
   return (
     <button
       type="submit"
-      className="rounded-md border border-danger/40 px-4 py-2 text-sm text-danger hover:bg-danger/10"
+      className="btn btn-danger"
     >
       Reset learner data
     </button>
@@ -332,7 +329,7 @@ function Markdown({ markdown }: { markdown: string }) {
     if (line.startsWith("### ")) {
       flushParagraph();
       blocks.push(
-        <h4 key={`h4-${blocks.length}`} className="mt-3 font-serif text-sm text-ink">
+        <h4 key={`h4-${blocks.length}`} className="mt-3 font-medium text-sm text-ink">
           {line.slice(4).replace(/\*\*/g, "")}
         </h4>,
       );

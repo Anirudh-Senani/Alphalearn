@@ -177,14 +177,22 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
-      <header className="border-b border-border pb-5">
+      <header data-reveal className="border-b border-border pb-5">
         <div className="flex items-baseline justify-between gap-4">
-          <Link href="/" className="mono-label hover:text-ink">
+          <Link href="/" className="mono-label transition-colors hover:text-ink">
             ← Home
           </Link>
-          <span className="mono-label">{session.status === "complete" ? "Completed" : "Open"}</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/60 px-2.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-muted">
+            <span
+              aria-hidden
+              className={`h-1.5 w-1.5 rounded-full ${
+                session.status === "complete" ? "bg-success" : "bg-accent"
+              }`}
+            />
+            {session.status === "complete" ? "Completed" : "Open"}
+          </span>
         </div>
-        <h1 className="serif-title mt-4 text-4xl leading-tight">{session.title}</h1>
+        <h1 className="t-section mt-4">{session.title}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
           {session.topic}
           {session.goal ? ` · ${session.goal}` : ""}
@@ -395,14 +403,14 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               {isReviewDue(session.updatedAt) ? (
                 <Link
                   href={`/sessions/${session.id}/review`}
-                  className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25"
+                  className="btn btn-plein"
                 >
                   Review what held
                 </Link>
               ) : null}
               <Link
                 href="/"
-                className="rounded-md border border-border px-4 py-2.5 text-sm text-ink-muted hover:border-accent/40 hover:text-ink"
+                className="btn btn-creux"
               >
                 Back to Home
               </Link>
@@ -578,7 +586,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         )}
 
         <aside className="space-y-4">
-          <div className="quiet-panel p-4">
+          <div data-reveal className="quiet-panel p-4">
             <p className="mono-label">Session</p>
             <dl className="mt-2 space-y-2 text-xs">
               <Meta label="Id" value={session.id} mono />
@@ -590,7 +598,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </div>
 
           {memorySnapshot ? (
-            <div className="quiet-panel p-4">
+            <div data-reveal className="quiet-panel p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="mono-label">Memory</p>
                 <Link href="/memory" className="font-mono text-[0.625rem] text-ink-faint hover:text-accent">
@@ -620,7 +628,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               </p>
             </div>
           ) : (
-            <div className="quiet-panel p-4">
+            <div data-reveal className="quiet-panel p-4">
               <p className="mono-label">Fresh start</p>
               <p className="mt-2 text-xs leading-relaxed text-ink-faint">
                 This session neither reads nor writes learner memory.
@@ -628,7 +636,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             </div>
           )}
 
-          <div className="quiet-panel p-4">
+          <div data-reveal className="quiet-panel p-4">
             <p className="mono-label">Housekeeping</p>
             <p className="mt-2 text-xs leading-relaxed text-ink-faint">
               Archiving keeps the record. Deleting removes the session directory from local disk.
@@ -638,7 +646,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 <input type="hidden" name="sessionId" value={session.id} />
                 <button
                   type="submit"
-                  className="rounded-md border border-border px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink"
+                  className="btn btn-creux btn-sm"
                 >
                   Archive
                 </button>
@@ -647,7 +655,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 <input type="hidden" name="sessionId" value={session.id} />
                 <button
                   type="submit"
-                  className="rounded-md border border-danger/40 px-2.5 py-1.5 text-xs text-danger/90 hover:bg-danger/10"
+                  className="btn btn-danger btn-sm"
                 >
                   Delete
                 </button>

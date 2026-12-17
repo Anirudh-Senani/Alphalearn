@@ -13,9 +13,9 @@ export default async function SettingsPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-6 py-10 sm:px-10">
-      <header className="border-b border-border pb-5">
+      <header data-reveal className="border-b border-border pb-5">
         <p className="mono-label">Settings</p>
-        <h1 className="serif-title mt-2 text-4xl">Local configuration</h1>
+        <h1 className="t-section mt-2">Local configuration</h1>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-muted">
           AlphaLearn speaks the OpenAI-compatible API, so any compatible gateway works. The key is
           stored server-side and never enters session files, events or browser storage.
@@ -37,7 +37,7 @@ export default async function SettingsPage() {
         />
       </section>
 
-      <section className="quiet-panel mt-6 p-6">
+      <section data-reveal className="quiet-panel mt-6 p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="serif-title text-xl">Spend</h2>
           <span
@@ -92,7 +92,7 @@ export default async function SettingsPage() {
           <form action={overrideBudgetAction} className="mt-3">
             <button
               type="submit"
-              className="rounded-md border border-warning/50 px-2.5 py-1.5 text-xs text-warning hover:bg-warning/10"
+              className="btn btn-warning btn-sm"
             >
               Override for one hour
             </button>
@@ -100,7 +100,7 @@ export default async function SettingsPage() {
         ) : null}
       </section>
 
-      <section className="quiet-panel mt-6 p-6">
+      <section data-reveal className="quiet-panel mt-6 p-6">
         <h2 className="serif-title text-xl">Data</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-muted">
           Sessions, knowledge and learner beliefs are plain files under the data directory. Export,
