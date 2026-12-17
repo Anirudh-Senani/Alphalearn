@@ -285,20 +285,32 @@ Rules:
 
 - keep domain knowledge separate from learner beliefs;
 - every belief has provenance and confidence;
-- patterns need minimum evidence and counterexamples;
+- patterns need minimum evidence and counterexamples (for example, a recurring misconception
+  or capability watch needs at least two sessions and two evidence items; a confidence shift
+  needs three sessions and a 0.20 move);
 - make automatic patterns visible and dismissable;
-- offer a deeper analysis only when enough history exists; label it as hypotheses and do not use
-  it silently;
+- offer a deeper analysis only when enough history exists (default: five completed carry
+  sessions and twenty concept histories); label it as hypotheses with alternatives,
+  disambiguators and citations, and do not use it silently;
 - fresh-start sessions neither read nor write memory;
 - support export, deletion and reset.
 
 ## Review and retention
 
-- On an incomplete session idle for 24 hours, offer a short untimed warm-up covering every
-  cleared node.
-- Missed nodes become **needs refresh**, not failures.
-- Offer completed-topic reviews on a spaced interval (default 7 days).
-- No OS push notifications unless the learner asks.
+- On an incomplete session idle for 24 hours, open with a short untimed warm-up covering every
+  cleared node: 3–6 deterministic MCQ or numeric items, with multi-concept items allowed.
+- Missed nodes become **needs refresh**, not failures. The session is never locked.
+- The learner may resume without the warm-up; record the choice. Results update memory and
+  produce a mini report.
+- Three consecutive diagnostic skips disable Skip and schedule a review in the same untimed
+  format, surfaced as overdue after 72 hours. The learner can still decline it; the choice is
+  recorded and returns them to their phase.
+- Offer completed-topic reviews on a spaced interval (default 7 days after completion). They
+  are untimed and mixed rather than a repetition of the final, update retention evidence and
+  may mark nodes **needs refresh**. Declining is recorded and moves the next due date out.
+- Reviews never pay coins or other rewards for correct answers.
+- Surface reminders only inside the app (Home), never as OS push notifications unless the
+  learner asks.
 
 ## Final report template
 

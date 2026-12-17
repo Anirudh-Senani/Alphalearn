@@ -14,11 +14,13 @@ progression.
 
 ## Status
 
-Working through the loop. The local store, two-pane shell, provider settings with
+The loop runs end to end locally: the local store, two-pane shell, provider settings with
 keychain-backed secrets, spend budgets, topic scoping, the timed adaptive diagnostic, the
-evidence-based profile, the first calibration checkpoint, a goal-conditioned path with a
-visible diff and the verified artifact forge are implemented. Lesson steps, the final review
-and the report are next.
+evidence-based profile and calibration checkpoint, a goal-conditioned path with a visible
+diff, the verified artifact forge, lesson steps, the timed final review, the report and
+optional side quests. Persistent carry memory, labelled patterns behind evidence thresholds,
+gated advanced analysis, 24-hour warm-ups and spaced or skip-triggered untimed reviews are
+also in place. The same loop is available as a portable skill.
 
 ## Documents
 
