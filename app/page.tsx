@@ -5,7 +5,7 @@ import { PHASE_LABELS, phaseProgress } from "@/lib/domain/phases";
 import type { SessionManifest } from "@/lib/domain/schemas";
 import { sessionStatusLabel } from "@/lib/format/session";
 import { relativeTime, shortDate } from "@/lib/format/time";
-import { isReviewDue } from "@/lib/review/schedule";
+import { isReviewDue, needsWarmUp } from "@/lib/review/schedule";
 import { getSessionStore } from "@/lib/server/store";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,7 @@ export default async function Home() {
   const active = sessions.filter((session) => session.status === "active");
   const completed = sessions.filter((session) => session.status === "complete");
   const current = active[0];
+  const warmUps = active.filter((session) => needsWarmUp(session.lastActivityAt));
   const reviewsDue = completed.filter((session) => isReviewDue(session.updatedAt));
 
   return (
@@ -49,6 +50,32 @@ export default async function Home() {
                   <span className="min-w-0 truncate">{session.title}</span>
                   <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">
                     completed {relativeTime(session.updatedAt)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {warmUps.length > 0 ? (
+        <section className="mt-8 rounded-md border border-accent/30 bg-accent/5 p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="mono-label text-accent">Resume with warm-up</h2>
+            <span className="font-mono text-[0.6875rem] text-ink-faint">
+              idle 24 hours or more
+            </span>
+          </div>
+          <ul className="mt-2 divide-y divide-border/70">
+            {warmUps.map((session) => (
+              <li key={session.id}>
+                <Link
+                  href={`/sessions/${session.id}`}
+                  className="flex items-baseline justify-between gap-4 py-2 text-sm text-ink transition-colors hover:text-accent"
+                >
+                  <span className="min-w-0 truncate">{session.title}</span>
+                  <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">
+                    last active {relativeTime(session.lastActivityAt)}
                   </span>
                 </Link>
               </li>
@@ -116,6 +143,7 @@ export default async function Home() {
 
 function ContinueCard({ session }: { session: SessionManifest }) {
   const progress = phaseProgress(session.phase);
+  const warmUp = needsWarmUp(session.lastActivityAt);
   return (
     <section className="mt-10">
       <div className="flex items-baseline justify-between">
@@ -128,7 +156,7 @@ function ContinueCard({ session }: { session: SessionManifest }) {
       >
         <div className="min-w-0">
           <p className="text-xs uppercase tracking-wider text-ink-faint">
-            {PHASE_LABELS[session.phase]}
+            {warmUp ? "Resume with warm-up" : PHASE_LABELS[session.phase]}
           </p>
           <h1 className="serif-title mt-1.5 truncate text-2xl sm:text-3xl">{session.title}</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">

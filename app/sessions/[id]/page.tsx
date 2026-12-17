@@ -13,17 +13,22 @@ import { FinalWorkbench } from "@/components/session/final-workbench";
 import { LessonStart } from "@/components/session/lesson-start";
 import { LessonWorkbench, type LessonArtifactView } from "@/components/session/lesson-workbench";
 import { ProfileStart } from "@/components/session/profile-start";
+import { RefreshSummary } from "@/components/session/refresh-summary";
+import { RefreshWorkbench } from "@/components/session/refresh-workbench";
 import { ReportSummary } from "@/components/session/report-summary";
 import { ProfileWorkbench } from "@/components/session/profile-workbench";
 import { PathStart } from "@/components/session/path-start";
 import { PathWorkbench } from "@/components/session/path-workbench";
 import { ScopeWorkbench } from "@/components/session/scope-workbench";
+import { WarmUpPrompt } from "@/components/session/warm-up-prompt";
 import { PHASE_DESCRIPTIONS, PHASE_LABELS, nextPhases } from "@/lib/domain/phases";
 import { FINAL_MIN_SECONDS, type Scope } from "@/lib/domain/schemas";
 import { finalBudgetForPath } from "@/lib/final/rules";
 import { publicItemView } from "@/lib/diagnostic/view";
 import { diffPaths } from "@/lib/path/diff";
+import { latestPath } from "@/lib/path/state";
 import { shortDate } from "@/lib/format/time";
+import { relativeTime } from "@/lib/format/time";
 import { reviewDueAt } from "@/lib/review/schedule";
 import { answeredAssumption } from "@/lib/profile/state";
 import { toLessonView } from "@/lib/lesson/view";
@@ -33,6 +38,7 @@ import { loadExplore } from "@/lib/server/explore";
 import { loadReport } from "@/lib/server/report";
 import { loadLearn } from "@/lib/server/lesson";
 import { loadPath } from "@/lib/server/path";
+import { buildRefreshView } from "@/lib/server/refresh";
 import { loadProfile } from "@/lib/server/profile";
 import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
@@ -50,6 +56,9 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const upcoming = nextPhases(session.phase);
 
   const latestProposal = findLatestProposal(events);
+  const providerConfigured = (
+    await providerOverview(getSettingsStore(), await getSecretStore())
+  ).configured;
   const providerReady =
     session.phase === "scope" ||
     session.phase === "diagnostic" ||
@@ -57,8 +66,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     session.phase === "learn" ||
     session.phase === "final" ||
     session.phase === "explore"
-      ? (await providerOverview(getSettingsStore(), await getSecretStore())).configured
+      ? providerConfigured
       : false;
+
+  const refreshView =
+    session.status === "active"
+      ? buildRefreshView(session, events, latestPath(events), new Date())
+      : null;
 
   const diagnostic = session.phase === "diagnostic" ? await loadDiagnostic(session.id) : null;
   const diagnosticItem =
@@ -82,6 +96,10 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ? await loadProfile(session.id)
       : null;
   const acceptedScope = findAcceptedScope(events);
+  const refreshItem =
+    refreshView?.stage === "quiz" && refreshView.snapshot.currentItem
+      ? publicItemView(refreshView.snapshot.currentItem, acceptedScope)
+      : null;
 
   const pathLoaded = session.phase === "plan" ? await loadPath(session.id) : null;
   const pathDiff =
@@ -171,7 +189,39 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        {session.phase === "scope" ? (
+        {refreshView?.stage === "prompt" ? (
+          <WarmUpPrompt
+            sessionId={session.id}
+            idleFor={relativeTime(session.lastActivityAt)}
+            clearedCount={refreshView.clearedNodes.length}
+            phaseLabel={PHASE_LABELS[session.phase]}
+            providerReady={providerConfigured}
+          />
+        ) : refreshView?.stage === "quiz" && refreshItem ? (
+          <RefreshWorkbench
+            key={refreshItem.id}
+            sessionId={session.id}
+            item={refreshItem}
+            index={refreshView.snapshot.index + 1}
+            total={refreshView.snapshot.total}
+          />
+        ) : refreshView?.stage === "summary" && refreshView.run?.completed ? (
+          <RefreshSummary
+            sessionId={session.id}
+            kind={refreshView.run.completed.kind}
+            correctCount={refreshView.run.completed.correctCount}
+            answeredCount={refreshView.run.completed.answeredCount}
+            refreshedLabels={refreshView.run.completed.refreshedNodeIds.map(
+              (id) =>
+                refreshView.path?.nodes.find((node) => node.id === id)?.label ?? id,
+            )}
+            needsRefreshLabels={refreshView.run.completed.needsRefreshNodeIds.map(
+              (id) =>
+                refreshView.path?.nodes.find((node) => node.id === id)?.label ?? id,
+            )}
+            phaseLabel={PHASE_LABELS[session.phase]}
+          />
+        ) : session.phase === "scope" ? (
           <ScopeWorkbench
             key={latestProposal?.eventId ?? "empty"}
             sessionId={session.id}

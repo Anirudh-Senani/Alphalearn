@@ -233,6 +233,50 @@ const finalProposal = {
   ],
 };
 
+const warmUpProposal = {
+  items: [
+    {
+      strandIds: ["strand_1"],
+      capability: "interpret",
+      tier: 3,
+      type: "mcq",
+      prompt: "Warm-up: which quantity carries across a step?",
+      options: [
+        { label: "The previous velocity", misconception: "" },
+        { label: "The previous loss", misconception: "Confuses loss with velocity." },
+        { label: "The learning rate", misconception: "Treats a setting as state." },
+      ],
+      correctIndex: 0,
+      expectedSeconds: 60,
+    },
+    {
+      strandIds: ["strand_2"],
+      capability: "interpret",
+      tier: 3,
+      type: "mcq",
+      prompt: "Warm-up: why does momentum reduce oscillation?",
+      options: [
+        { label: "It averages opposing gradients", misconception: "" },
+        { label: "It removes the gradient", misconception: "Confuses damping with removal." },
+        { label: "It raises the learning rate", misconception: "Confuses velocity with step size." },
+      ],
+      correctIndex: 0,
+      expectedSeconds: 60,
+    },
+    {
+      strandIds: ["strand_3"],
+      capability: "compute",
+      tier: 3,
+      type: "numeric",
+      prompt: "Warm-up: with beta 0.8 and previous velocity 5, what is carried?",
+      options: [],
+      numericAnswer: 4,
+      tolerance: 0.01,
+      expectedSeconds: 90,
+    },
+  ],
+};
+
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -267,6 +311,8 @@ test.beforeAll(async () => {
         content = JSON.stringify(lessonProposal);
       } else if (body.includes("You author an unseen, timed final review")) {
         content = JSON.stringify(finalProposal);
+      } else if (body.includes("You write an untimed warm-up pop quiz")) {
+        content = JSON.stringify(warmUpProposal);
       } else if (body.includes("You design one small interactive teaching instrument")) {
         content = JSON.stringify(artifactBrief);
       } else if (body.includes("You build one self-contained interactive teaching instrument")) {
@@ -587,6 +633,100 @@ async function reachFinal(page: Page) {
   }
   await expect(page.getByRole("heading", { name: "Final review", level: 2 })).toBeVisible();
 }
+
+async function idleSession(page: Page, hours: number): Promise<string> {
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+  const manifestPath = path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "session.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+    lastActivityAt: string;
+    updatedAt: string;
+  };
+  const past = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+  manifest.lastActivityAt = past;
+  manifest.updatedAt = past;
+  await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
+  return sessionId;
+}
+
+test("runs a warm-up after a day idle and reopens only the missed node", async ({ page }) => {
+  await reachFinal(page);
+  const sessionId = await idleSession(page, 48);
+
+  await page.goto("/");
+  await expect(page.getByText("Resume with warm-up")).toBeVisible();
+  await page.goto(`/sessions/${sessionId}`);
+  await expect(page.getByRole("heading", { name: "Warm-up" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume without the warm-up" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Start the warm-up" }).click();
+  await expect(page.getByText("Warm-up: which quantity carries across a step?")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Warm-up: why does momentum reduce oscillation?")).toBeVisible();
+  await page.getByRole("radio").nth(1).check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Warm-up: with beta 0.8")).toBeVisible();
+  await page.getByLabel("Answer").fill("4");
+  await page.getByRole("button", { name: "Submit and see the report" }).click();
+
+  await expect(page.getByRole("heading", { name: "Warm-up complete" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText("2 of 3 held")).toBeVisible();
+  await expect(page.getByText("Why it helps", { exact: true })).toBeVisible();
+
+  const eventsRaw = await readFile(
+    path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
+    "utf8",
+  );
+  const events = eventsRaw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { type: string; payload: Record<string, unknown> });
+  const types = events.map((event) => event.type);
+  expect(types).toContain("refresh.package");
+  expect(types.filter((type) => type === "refresh.item.answered")).toHaveLength(3);
+  expect(types).toContain("refresh.completed");
+  expect(types).toContain("path.updated");
+  const completed = events.find((event) => event.type === "refresh.completed")!.payload as {
+    correctCount: number;
+    needsRefreshNodeIds: string[];
+  };
+  expect(completed.correctCount).toBe(2);
+  expect(completed.needsRefreshNodeIds).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Continue to Learn" }).click();
+  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
+  await expect(page.getByText("Why it helps", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start this lesson" })).toBeVisible();
+});
+
+test("lets a learner resume past the warm-up and records the choice", async ({ page }) => {
+  await reachFinal(page);
+  const sessionId = await idleSession(page, 48);
+
+  await page.goto(`/sessions/${sessionId}`);
+  await expect(page.getByRole("heading", { name: "Warm-up" })).toBeVisible();
+  await page.getByRole("button", { name: "Resume without the warm-up" }).click();
+
+  await expect(page.getByRole("heading", { name: "Final review", level: 2 })).toBeVisible();
+  const eventsRaw = await readFile(
+    path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
+    "utf8",
+  );
+  const skipped = eventsRaw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { type: string; payload: { reason?: string; kind?: string } })
+    .find((event) => event.type === "refresh.skipped");
+  expect(skipped?.payload.kind).toBe("warm_up");
+  expect(skipped?.payload.reason).toBe("learner_declined");
+
+  await page.goto("/");
+  await expect(page.getByText("Resume with warm-up")).toHaveCount(0);
+});
 
 test("runs a timed final review, grades the written answer and passes", async ({ page }) => {
   await reachFinal(page);
