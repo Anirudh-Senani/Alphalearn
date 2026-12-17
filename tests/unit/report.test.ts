@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { Profile } from "@/lib/domain/schemas";
+import type { Profile, SessionEvent } from "@/lib/domain/schemas";
 import {
   isReviewDue,
+  isSkipReviewOverdue,
   needsWarmUp,
   reviewDueAt,
+  skipReviewState,
 } from "@/lib/review/schedule";
 import { profileShifts, renderReportMarkdown, type ReportModel } from "@/lib/report/build";
 
@@ -46,6 +48,120 @@ describe("review schedule", () => {
   it("offers a warm-up only after a full idle day", () => {
     expect(needsWarmUp("2026-12-15T12:00:01.000Z", new Date(now))).toBe(false);
     expect(needsWarmUp("2026-12-15T12:00:00.000Z", new Date(now))).toBe(true);
+  });
+
+  it("schedules a review after three consecutive diagnostic skips", () => {
+    let seq = 0;
+    const at = (minute: number) =>
+      new Date(Date.parse("2026-12-01T10:00:00.000Z") + minute * 60_000).toISOString();
+    const attempt = (minute: number, skipped: boolean) =>
+      ({
+        version: 1,
+        id: `evt_${++seq}`,
+        sessionId: "ses_test",
+        seq,
+        at: at(minute),
+        type: "attempt.recorded",
+        payload: {
+          attempt: { submittedAt: at(minute), telemetry: { skipped } },
+        },
+      }) as unknown as SessionEvent;
+
+    expect(skipReviewState([attempt(0, true), attempt(1, true)])).toBeNull();
+    // A real answer breaks the streak.
+    expect(
+      skipReviewState([
+        attempt(0, true),
+        attempt(1, true),
+        attempt(2, false),
+        attempt(3, true),
+        attempt(4, true),
+      ]),
+    ).toBeNull();
+
+    const state = skipReviewState([
+      attempt(0, true),
+      attempt(1, true),
+      attempt(2, true),
+    ]);
+    expect(state).toMatchObject({
+      triggeredAt: at(2),
+      dueAt: at(2 + 72 * 60),
+      resolved: false,
+    });
+    const overdueBy = 72 * 60 * 60 * 1000;
+    expect(
+      isSkipReviewOverdue(state, new Date(Date.parse(at(2)) + overdueBy - 1)),
+    ).toBe(false);
+    expect(isSkipReviewOverdue(state, new Date(Date.parse(at(2)) + overdueBy))).toBe(true);
+  });
+
+  it("resolves a skip-triggered review only when a review is completed or declined", () => {
+    const trigger = "2026-12-01T10:02:00.000Z";
+    const base: SessionEvent[] = [
+      {
+        version: 1,
+        id: "evt_1",
+        sessionId: "ses_test",
+        seq: 0,
+        at: trigger,
+        type: "attempt.recorded",
+        payload: {
+          attempt: { submittedAt: trigger, telemetry: { skipped: true } },
+        },
+      } as unknown as SessionEvent,
+      {
+        version: 1,
+        id: "evt_2",
+        sessionId: "ses_test",
+        seq: 1,
+        at: trigger,
+        type: "attempt.recorded",
+        payload: {
+          attempt: { submittedAt: trigger, telemetry: { skipped: true } },
+        },
+      } as unknown as SessionEvent,
+      {
+        version: 1,
+        id: "evt_3",
+        sessionId: "ses_test",
+        seq: 2,
+        at: trigger,
+        type: "attempt.recorded",
+        payload: {
+          attempt: { submittedAt: trigger, telemetry: { skipped: true } },
+        },
+      } as unknown as SessionEvent,
+    ];
+    const refreshEvent = (id: string, type: "refresh.completed" | "refresh.skipped", kind: string, at: string) =>
+      ({
+        version: 1,
+        id,
+        sessionId: "ses_test",
+        seq: 3,
+        at,
+        type,
+        payload: { kind },
+      }) as unknown as SessionEvent;
+
+    expect(
+      skipReviewState([
+        ...base,
+        refreshEvent("evt_4", "refresh.completed", "warm_up", "2026-12-02T10:00:00.000Z"),
+      ])?.resolved,
+    ).toBe(false);
+    expect(
+      skipReviewState([
+        ...base,
+        refreshEvent("evt_5", "refresh.completed", "review", "2026-12-02T10:00:00.000Z"),
+      ])?.resolved,
+    ).toBe(true);
+    expect(
+      skipReviewState([
+        ...base,
+        refreshEvent("evt_6", "refresh.skipped", "review", "2026-12-02T10:00:00.000Z"),
+      ])?.resolved,
+    ).toBe(true);
   });
 });
 

@@ -5,18 +5,31 @@ import { PHASE_LABELS, phaseProgress } from "@/lib/domain/phases";
 import type { SessionManifest } from "@/lib/domain/schemas";
 import { sessionStatusLabel } from "@/lib/format/session";
 import { relativeTime, shortDate } from "@/lib/format/time";
-import { isReviewDue, needsWarmUp } from "@/lib/review/schedule";
+import {
+  isReviewDue,
+  isSkipReviewOverdue,
+  needsWarmUp,
+  skipReviewState,
+  type SkipReviewState,
+} from "@/lib/review/schedule";
 import { getSessionStore } from "@/lib/server/store";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const sessions = await getSessionStore().listSessions();
+  const store = getSessionStore();
+  const sessions = await store.listSessions();
   const active = sessions.filter((session) => session.status === "active");
   const completed = sessions.filter((session) => session.status === "complete");
   const current = active[0];
   const warmUps = active.filter((session) => needsWarmUp(session.lastActivityAt));
   const reviewsDue = completed.filter((session) => isReviewDue(session.updatedAt));
+  const overdueReviews: { session: SessionManifest; skip: SkipReviewState }[] = [];
+  for (const session of active) {
+    const skip = skipReviewState(await store.readEvents(session.id));
+    if (isSkipReviewOverdue(skip)) overdueReviews.push({ session, skip: skip! });
+  }
+  const overdueIds = new Set(overdueReviews.map((entry) => entry.session.id));
 
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:px-10">
@@ -44,12 +57,38 @@ export default async function Home() {
             {reviewsDue.map((session) => (
               <li key={session.id}>
                 <Link
-                  href={`/sessions/${session.id}`}
+                  href={`/sessions/${session.id}/review`}
                   className="flex items-baseline justify-between gap-4 py-2 text-sm text-ink transition-colors hover:text-accent"
                 >
                   <span className="min-w-0 truncate">{session.title}</span>
                   <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">
                     completed {relativeTime(session.updatedAt)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {overdueReviews.length > 0 ? (
+        <section className="mt-8 rounded-md border border-danger/40 bg-danger/5 p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="mono-label text-danger">Overdue review</h2>
+            <span className="font-mono text-[0.6875rem] text-ink-faint">
+              skipped diagnostic · due within 72 hours
+            </span>
+          </div>
+          <ul className="mt-2 divide-y divide-border/70">
+            {overdueReviews.map(({ session, skip }) => (
+              <li key={session.id}>
+                <Link
+                  href={`/sessions/${session.id}`}
+                  className="flex items-baseline justify-between gap-4 py-2 text-sm text-ink transition-colors hover:text-accent"
+                >
+                  <span className="min-w-0 truncate">{session.title}</span>
+                  <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">
+                    overdue since {shortDate(skip.dueAt)}
                   </span>
                 </Link>
               </li>
@@ -125,7 +164,11 @@ export default async function Home() {
                     <span className="mt-0.5 block text-xs text-ink-faint">
                       {sessionStatusLabel(session)} ·{" "}
                       {session.status === "complete" ? 100 : phaseProgress(session.phase)}%
-                      {reviewsDue.some((due) => due.id === session.id) ? " · review due" : ""}
+                      {reviewsDue.some((due) => due.id === session.id)
+                        ? " · review due"
+                        : overdueIds.has(session.id)
+                          ? " · overdue review"
+                          : ""}
                     </span>
                   </span>
                   <span className="shrink-0 font-mono text-[0.6875rem] text-ink-faint">

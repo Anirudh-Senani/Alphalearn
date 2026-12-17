@@ -130,9 +130,11 @@ export interface RefreshOutcome {
 export function outcomeForNodes(
   quiz: RefreshQuiz,
   attempts: RefreshAttempt[],
-  path: LearningPath,
+  path: LearningPath | null,
 ): RefreshOutcome {
-  const nodesById = new Map(path.nodes.map((node) => [node.id, node]));
+  const nodesById = new Map<string, { id: string; conceptId: string }>();
+  for (const node of quiz.nodes) nodesById.set(node.id, node);
+  for (const node of path?.nodes ?? []) nodesById.set(node.id, node);
   const byItem = new Map(attempts.map((attempt) => [attempt.item.id, attempt]));
   const refreshed: string[] = [];
   const missed: string[] = [];
@@ -159,11 +161,15 @@ export function applyRefreshToPath(
 ): LearningPath | null {
   const missed = new Set(result.needsRefreshNodeIds);
   if (missed.size === 0) return null;
-  const nodes: PathNode[] = path.nodes.map((node) =>
-    missed.has(node.id) && node.status !== "needs_refresh"
-      ? { ...node, status: "needs_refresh" }
-      : node,
-  );
+  let changed = false;
+  const nodes: PathNode[] = path.nodes.map((node) => {
+    if (missed.has(node.id) && node.status !== "needs_refresh") {
+      changed = true;
+      return { ...node, status: "needs_refresh" };
+    }
+    return node;
+  });
+  if (!changed) return null;
   return {
     ...path,
     revision: path.revision + 1,
@@ -173,6 +179,16 @@ export function applyRefreshToPath(
 }
 
 /** Shape used by the server when hydrating a run. */
+export function refreshNodeLabels(
+  quiz: RefreshQuiz | null | undefined,
+  path: LearningPath | null | undefined,
+): Map<string, string> {
+  const labels = new Map<string, string>();
+  for (const node of path?.nodes ?? []) labels.set(node.id, node.label);
+  for (const node of quiz?.nodes ?? []) labels.set(node.id, node.label);
+  return labels;
+}
+
 export function attemptFromEvent(item: AssessmentItem, attempt: Attempt): RefreshAttempt {
   return {
     item,

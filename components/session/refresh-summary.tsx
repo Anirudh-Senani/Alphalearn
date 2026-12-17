@@ -30,7 +30,8 @@ export function RefreshSummary({
   const [state, action] = useActionState(acknowledgeRefreshAction, initialState);
   const heading = kind === "warm_up" ? "Warm-up complete" : "Review complete";
   const missed = needsRefreshLabels.length;
-  const closing = phaseLabel === "Report" || phaseLabel === "Explore";
+  const closing =
+    phaseLabel === "Report" || phaseLabel === "Explore" || phaseLabel === "Review";
 
   const note =
     missed === 0

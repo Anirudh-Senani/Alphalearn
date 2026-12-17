@@ -9,18 +9,20 @@ import {
   skipRefreshAction,
   type RefreshActionState,
 } from "@/app/sessions/[id]/refresh-actions";
-import type { AttemptAnswer } from "@/lib/domain/schemas";
+import type { AttemptAnswer, RefreshKind } from "@/lib/domain/schemas";
 import type { DiagnosticItemView } from "@/lib/diagnostic/view";
 
 const initialState: RefreshActionState = { status: "idle" };
 
 export function RefreshWorkbench({
   sessionId,
+  kind = "warm_up",
   item,
   index,
   total,
 }: {
   sessionId: string;
+  kind?: RefreshKind;
   item: DiagnosticItemView;
   index: number;
   total: number;
@@ -75,7 +77,7 @@ export function RefreshWorkbench({
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="mono-label">
-            Warm-up · item {index} of {total}
+            {kind === "review" ? "Review" : "Warm-up"} · item {index} of {total}
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
@@ -161,9 +163,9 @@ export function RefreshWorkbench({
 
         <form action={skipAction} className="ml-auto">
           <input type="hidden" name="sessionId" value={sessionId} />
-          <input type="hidden" name="kind" value="warm_up" />
+          <input type="hidden" name="kind" value={kind} />
           <input type="hidden" name="reason" value="stopped_early" />
-          <StopButton />
+          <StopButton kind={kind} />
         </form>
       </div>
 
@@ -181,7 +183,7 @@ export function RefreshWorkbench({
   );
 }
 
-function StopButton() {
+function StopButton({ kind }: { kind: RefreshKind }) {
   const { pending } = useFormStatus();
   return (
     <button
@@ -189,7 +191,7 @@ function StopButton() {
       disabled={pending}
       className="rounded-md border border-border px-3 py-2 text-xs text-ink-faint hover:text-ink-muted disabled:opacity-60"
     >
-      {pending ? "Stopping…" : "Stop warm-up"}
+      {pending ? "Stopping…" : kind === "review" ? "Stop review" : "Stop warm-up"}
     </button>
   );
 }

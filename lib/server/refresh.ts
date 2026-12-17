@@ -5,14 +5,16 @@ import { answerProblem } from "@/lib/diagnostic/answers";
 import { gradeDeterministic } from "@/lib/diagnostic/grading";
 import { readDiagnostic } from "@/lib/diagnostic/state";
 import { newId } from "@/lib/domain/ids";
-import type {
-  Attempt,
-  AttemptAnswer,
-  LearningPath,
-  PathNode,
-  RefreshKind,
-  SessionEvent,
-  SessionManifest,
+import {
+  PathNodeSchema,
+  type Attempt,
+  type AttemptAnswer,
+  type LearningPath,
+  type PathNode,
+  type RefreshKind,
+  type Scope,
+  type SessionEvent,
+  type SessionManifest,
 } from "@/lib/domain/schemas";
 import { ModelError } from "@/lib/model/types";
 import { latestPath } from "@/lib/path/state";
@@ -28,13 +30,18 @@ import {
   type RefreshSnapshot,
 } from "@/lib/refresh/state";
 import { RefreshQuizError, materializeRefreshQuiz } from "@/lib/refresh/materialize";
-import { needsWarmUp } from "@/lib/review/schedule";
+import {
+  isReviewDue,
+  isSkipReviewOverdue,
+  needsWarmUp,
+  skipReviewState,
+} from "@/lib/review/schedule";
 import { budgetedGateway } from "@/lib/server/budget";
 import { refreshProfile } from "@/lib/server/evidence";
 import { getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
 
-export type RefreshStage = "prompt" | "quiz" | "summary" | null;
+export type RefreshStage = "prompt" | "review_prompt" | "quiz" | "summary" | null;
 
 export interface RefreshView {
   path: LearningPath | null;
@@ -43,6 +50,7 @@ export interface RefreshView {
   snapshot: RefreshSnapshot;
   clearedNodes: PathNode[];
   warmUpDue: boolean;
+  skipReviewDue: boolean;
   stage: RefreshStage;
 }
 
@@ -67,15 +75,19 @@ export function buildRefreshView(
     session.phase !== "complete" &&
     clearedNodes.length > 0 &&
     needsWarmUp(session.lastActivityAt, now);
-  const summaryVisible =
-    run?.completed?.kind === "warm_up" && run.acknowledgedAt === null;
+  const summaryVisible = Boolean(run?.completed) && run!.acknowledgedAt === null;
+  const skipReviewDue =
+    session.status === "active" &&
+    session.phase !== "complete" &&
+    isSkipReviewOverdue(skipReviewState(events), now);
 
   let stage: RefreshStage = null;
   if (snapshot.active) stage = "quiz";
   else if (summaryVisible) stage = "summary";
+  else if (skipReviewDue) stage = "review_prompt";
   else if (warmUpDue) stage = "prompt";
 
-  return { path, record, run, snapshot, clearedNodes, warmUpDue, stage };
+  return { path, record, run, snapshot, clearedNodes, warmUpDue, skipReviewDue, stage };
 }
 
 export async function loadRefresh(sessionId: string): Promise<LoadedRefresh | null> {
@@ -108,6 +120,9 @@ export async function startRefreshQuiz(
   const record = readRefresh(events);
   if (record.latest && snapshotRefresh(record.latest).active) return;
 
+  const diagnostic = readDiagnostic(events);
+  if (!diagnostic.scope) throw new Error("The accepted scope is missing.");
+
   if (kind === "warm_up") {
     if (session.status !== "active") throw new Error("This session is already closed.");
     if (!path || !path.nodes.some((node) => node.status === "cleared")) {
@@ -116,15 +131,26 @@ export async function startRefreshQuiz(
     if (!needsWarmUp(session.lastActivityAt)) {
       throw new Error("This session has not been idle long enough for a warm-up.");
     }
-  } else if (session.status !== "complete") {
-    throw new Error("Reviews run only on completed sessions.");
+  } else if (session.status === "complete") {
+    if (!isReviewDue(session.updatedAt)) {
+      throw new Error("This completed-topic review is not due yet.");
+    }
+  } else if (session.status === "active") {
+    if (!isSkipReviewOverdue(skipReviewState(events))) {
+      throw new Error("No overdue review is scheduled for this session.");
+    }
+  } else {
+    throw new Error("Reviews run only on active or completed sessions.");
   }
 
-  const cleared = path!.nodes.filter((node) => node.status === "cleared");
-  if (cleared.length === 0) throw new Error("There are no cleared nodes to refresh.");
-
-  const diagnostic = readDiagnostic(events);
-  if (!diagnostic.scope) throw new Error("The accepted scope is missing.");
+  // Skip-triggered reviews happening before a path exists cover the accepted
+  // scope strands directly. Every other refresh covers cleared path nodes.
+  const clearedOnPath = path?.nodes.filter((node) => node.status === "cleared") ?? [];
+  const refreshNodes =
+    kind === "review" && session.status === "active" && clearedOnPath.length === 0
+      ? skipReviewNodes(diagnostic.scope)
+      : clearedOnPath;
+  if (refreshNodes.length === 0) throw new Error("There are no cleared nodes to refresh.");
 
   const settings = await getSettingsStore().read();
   if (!settings.provider.baseUrl || !settings.provider.authoringModel) {
@@ -142,7 +168,7 @@ export async function startRefreshQuiz(
     materializeRefreshQuiz(proposal, {
       kind,
       scope: diagnostic.scope!,
-      nodes: cleared,
+      nodes: refreshNodes,
       model,
       createdAt,
       generateId: newId,
@@ -151,7 +177,8 @@ export async function startRefreshQuiz(
   try {
     const proposal = await authorRefreshQuiz(gateway, {
       kind,
-      path: path!,
+      path,
+      nodes: refreshNodes,
       scope: diagnostic.scope,
       profile,
       model,
@@ -162,7 +189,8 @@ export async function startRefreshQuiz(
     if (!(error instanceof RefreshQuizError) || !error.detail) throw error;
     const repaired = await authorRefreshQuiz(gateway, {
       kind,
-      path: path!,
+      path,
+      nodes: refreshNodes,
       scope: diagnostic.scope,
       profile,
       model,
@@ -204,8 +232,8 @@ export async function answerRefreshItem(
   if (run.quiz.kind === "warm_up" && session.status !== "active") {
     throw new Error("This session is not open.");
   }
-  if (run.quiz.kind === "review" && session.status !== "complete") {
-    throw new Error("This review belongs to a completed session.");
+  if (run.quiz.kind === "review" && session.status === "abandoned") {
+    throw new Error("This session is closed.");
   }
 
   const item = snapshot.currentItem;
@@ -262,7 +290,7 @@ async function finalizeRefresh(sessionId: string): Promise<RefreshResult> {
   const path = latestPath(events);
   const record = readRefresh(events);
   const run = record.latest;
-  if (!run || !path) throw new Error("The warm-up could not be evaluated.");
+  if (!run) throw new Error("The warm-up could not be evaluated.");
   if (run.completed) return run.completed;
 
   const outcome = outcomeForNodes(run.quiz, run.attempts, path);
@@ -280,9 +308,9 @@ async function finalizeRefresh(sessionId: string): Promise<RefreshResult> {
   });
 
   let nextPath: LearningPath | null = null;
-  if (outcome.needsRefreshNodeIds.length > 0) {
+  if (path && outcome.needsRefreshNodeIds.length > 0) {
     const labels = outcome.needsRefreshNodeIds
-      .map((id) => path.nodes.find((node) => node.id === id)?.label)
+      .map((id) => path.nodes.find((node) => node.id === id)?.label ?? run.quiz.nodes.find((node) => node.id === id)?.label)
       .filter(Boolean);
     const reason =
       run.quiz.kind === "warm_up"
@@ -364,6 +392,22 @@ export async function acknowledgeRefresh(sessionId: string): Promise<void> {
 
   await store.appendEvent(sessionId, "refresh.acknowledged", { kind: run.quiz.kind });
   await store.updateSession(sessionId, {});
+}
+
+function skipReviewNodes(scope: Scope): PathNode[] {
+  return scope.strands.map((strand) =>
+    PathNodeSchema.parse({
+      id: newId("nod"),
+      conceptId: strand.id.startsWith("cpt_") ? strand.id : `cpt_${strand.id}`,
+      label: strand.label,
+      kind: "critical",
+      status: "cleared",
+      targetTier: 2,
+      reason: "Scheduled after three consecutive diagnostic skips.",
+      activityTypes: ["mcq", "numeric"],
+      requires: [],
+    }),
+  );
 }
 
 function clampDuration(value: number | undefined): number {

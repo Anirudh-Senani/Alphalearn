@@ -118,6 +118,22 @@ describe("materializeRefreshQuiz", () => {
     expect(quiz.items[0]!.correctOptionId).toBe("a");
   });
 
+  it("keeps the covered node labels on a review quiz and marks its kind", () => {
+    const quiz = materializeRefreshQuiz(RefreshProposalSchema.parse({ items: [mcq(["strand_1"], 3), numeric(["strand_2"], 2), mcq(["strand_1", "strand_2"], 2)] }), {
+      kind: "review",
+      scope,
+      nodes,
+      model: "mock-model",
+      createdAt: now,
+      generateId: idFactory(),
+    });
+    expect(quiz.kind).toBe("review");
+    expect(quiz.nodes).toEqual([
+      { id: "nod_1", conceptId: "cpt_strand_1", label: "The update rule" },
+      { id: "nod_2", conceptId: "cpt_strand_2", label: "Why it helps" },
+    ]);
+  });
+
   it("lets one item cover more than one cleared node", () => {
     const quiz = materialize([
       mcq(["strand_1", "strand_2"], 2, "A combined item."),

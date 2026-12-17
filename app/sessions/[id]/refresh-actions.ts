@@ -20,7 +20,11 @@ import {
 export type RefreshActionState = { status: "idle" | "ok" } | ActionError;
 export type RefreshAnswerState = { status: "idle" | "ok"; completed?: boolean } | ActionError;
 
-const StartSchema = z.object({ sessionId: SessionIdSchema });
+const StartSchema = z.object({
+  sessionId: SessionIdSchema,
+  kind: RefreshKindSchema.optional(),
+});
+const AcknowledgeSchema = z.object({ sessionId: SessionIdSchema });
 const SkipSchema = z.object({
   sessionId: SessionIdSchema,
   kind: RefreshKindSchema,
@@ -37,15 +41,21 @@ export async function startRefreshAction(
   _previous: RefreshActionState,
   formData: FormData,
 ): Promise<RefreshActionState> {
-  const parsed = StartSchema.safeParse({ sessionId: formData.get("sessionId") });
+  const parsed = StartSchema.safeParse({
+    sessionId: formData.get("sessionId"),
+    kind: formData.get("kind") ?? "warm_up",
+  });
   if (!parsed.success) return { status: "error", message: "Unknown session." };
+  const kind = parsed.data.kind ?? "warm_up";
   try {
-    await startRefreshQuiz(parsed.data.sessionId, "warm_up");
-    revalidatePath(`/sessions/${parsed.data.sessionId}`);
-    revalidatePath("/");
+    await startRefreshQuiz(parsed.data.sessionId, kind);
+    revalidateRefresh(parsed.data.sessionId);
     return { status: "ok" };
   } catch (error) {
-    return toActionError(error, "The warm-up could not be built.");
+    return toActionError(
+      error,
+      kind === "review" ? "The review could not be built." : "The warm-up could not be built.",
+    );
   }
 }
 
@@ -64,8 +74,7 @@ export async function skipRefreshAction(
       kind: parsed.data.kind,
       reason: parsed.data.reason,
     });
-    revalidatePath(`/sessions/${parsed.data.sessionId}`);
-    revalidatePath("/");
+    revalidateRefresh(parsed.data.sessionId);
     return { status: "ok" };
   } catch (error) {
     return toActionError(error, "The warm-up choice could not be recorded.");
@@ -86,8 +95,7 @@ export async function answerRefreshAction(input: {
       answer: parsed.data.answer,
       totalMs: parsed.data.totalMs,
     });
-    revalidatePath(`/sessions/${parsed.data.sessionId}`);
-    revalidatePath("/");
+    revalidateRefresh(parsed.data.sessionId);
     return { status: "ok", completed: result.status === "completed" };
   } catch (error) {
     return toActionError(error, "The answer could not be recorded.");
@@ -98,14 +106,19 @@ export async function acknowledgeRefreshAction(
   _previous: RefreshActionState,
   formData: FormData,
 ): Promise<RefreshActionState> {
-  const parsed = StartSchema.safeParse({ sessionId: formData.get("sessionId") });
+  const parsed = AcknowledgeSchema.safeParse({ sessionId: formData.get("sessionId") });
   if (!parsed.success) return { status: "error", message: "Unknown session." };
   try {
     await acknowledgeRefresh(parsed.data.sessionId);
-    revalidatePath(`/sessions/${parsed.data.sessionId}`);
-    revalidatePath("/");
+    revalidateRefresh(parsed.data.sessionId);
     return { status: "ok" };
   } catch (error) {
     return toActionError(error, "The summary could not be dismissed.");
   }
+}
+
+function revalidateRefresh(sessionId: string): void {
+  revalidatePath(`/sessions/${sessionId}`);
+  revalidatePath(`/sessions/${sessionId}/review`);
+  revalidatePath("/");
 }

@@ -55,7 +55,7 @@ export function materializeRefreshQuiz(
     if (reason) rejected.push(reason);
   }
 
-  const cap = Math.max(6, nodes.length);
+  const cap = 6;
   const trimmed = items.length > cap ? trimToCoverage(items, nodes, cap) : items;
 
   const gaps: string[] = [];
@@ -78,6 +78,11 @@ export function materializeRefreshQuiz(
     version: 1,
     kind: options.kind,
     nodeIds: nodes.map((node) => node.id),
+    nodes: nodes.map((node) => ({
+      id: node.id,
+      conceptId: node.conceptId,
+      label: node.label,
+    })),
     items: trimmed,
     createdAt: options.createdAt,
     model: options.model,

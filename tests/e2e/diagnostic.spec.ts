@@ -277,6 +277,50 @@ const warmUpProposal = {
   ],
 };
 
+const reviewProposal = {
+  items: [
+    {
+      strandIds: ["strand_1"],
+      capability: "interpret",
+      tier: 2,
+      type: "mcq",
+      prompt: "Review: which quantity carries across a step?",
+      options: [
+        { label: "The previous velocity", misconception: "" },
+        { label: "The previous loss", misconception: "Confuses loss with velocity." },
+        { label: "The learning rate", misconception: "Treats a setting as state." },
+      ],
+      correctIndex: 0,
+      expectedSeconds: 60,
+    },
+    {
+      strandIds: ["strand_2"],
+      capability: "interpret",
+      tier: 2,
+      type: "mcq",
+      prompt: "Review: why does momentum reduce oscillation?",
+      options: [
+        { label: "It averages opposing gradients", misconception: "" },
+        { label: "It removes the gradient", misconception: "Confuses damping with removal." },
+        { label: "It raises the learning rate", misconception: "Confuses velocity with step size." },
+      ],
+      correctIndex: 0,
+      expectedSeconds: 60,
+    },
+    {
+      strandIds: ["strand_3"],
+      capability: "compute",
+      tier: 2,
+      type: "numeric",
+      prompt: "Review: with beta 0.8 and previous velocity 5, what is carried?",
+      options: [],
+      numericAnswer: 4,
+      tolerance: 0.01,
+      expectedSeconds: 90,
+    },
+  ],
+};
+
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -313,6 +357,8 @@ test.beforeAll(async () => {
         content = JSON.stringify(finalProposal);
       } else if (body.includes("You write an untimed warm-up pop quiz")) {
         content = JSON.stringify(warmUpProposal);
+      } else if (body.includes("You write an untimed review quiz")) {
+        content = JSON.stringify(reviewProposal);
       } else if (body.includes("You design one small interactive teaching instrument")) {
         content = JSON.stringify(artifactBrief);
       } else if (body.includes("You build one self-contained interactive teaching instrument")) {
@@ -795,7 +841,7 @@ test("runs a timed final review, grades the written answer and passes", async ({
   // Open the deeper side quest and clear it with the same mock lesson.
   await page.getByRole("button", { name: "Open the deeper side quest" }).click();
   await expect(page.getByText("Velocity carries across steps")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Deeper: The update rule")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Deeper: The update rule" })).toBeVisible();
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("That check passed")).toBeVisible();
@@ -826,10 +872,57 @@ test("runs a timed final review, grades the written answer and passes", async ({
   await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
 
   await page.goto("/");
-  await expect(page.getByText("Reviews due", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Gradient descent with momentum/ }).first(),
-  ).toBeVisible();
+  const dueSection = page
+    .locator("section")
+    .filter({ has: page.getByText("Reviews due", { exact: true }) });
+  await expect(dueSection).toBeVisible();
+  const dueLink = dueSection.getByRole("link", { name: /Gradient descent with momentum/ });
+  await expect(dueLink).toBeVisible();
+
+  // Open the completed-topic review, miss one idea and see it marked needs refresh.
+  await dueLink.click();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${sessionId}/review$`));
+  await expect(page.getByRole("heading", { name: "Completed-topic review" })).toBeVisible();
+  await page.getByRole("button", { name: "Start the review" }).click();
+
+  await expect(page.getByText("Review: which quantity carries across a step?")).toBeVisible();
+  await expect(page.getByText("Review · item 1 of 3")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Review: why does momentum reduce oscillation?")).toBeVisible();
+  await page.getByRole("radio").nth(1).check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(page.getByText("Review: with beta 0.8 and previous velocity 5")).toBeVisible();
+  await page.getByLabel("Answer").fill("4");
+  await page.getByRole("button", { name: "Submit and see the report" }).click();
+
+  await expect(page.getByRole("heading", { name: "Review complete" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText("2 of 3 held")).toBeVisible();
+  const reviewEvents = (
+    await readFile(
+      path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
+      "utf8",
+    )
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { type: string; payload: Record<string, unknown> });
+  expect(reviewEvents.some((event) => event.type === "refresh.package" && (event.payload.quiz as { kind: string }).kind === "review")).toBe(true);
+  const reviewCompleted = reviewEvents.find(
+    (event) => event.type === "refresh.completed" && event.payload.kind === "review",
+  );
+  expect(reviewCompleted).toBeTruthy();
+  expect((reviewCompleted!.payload.needsRefreshNodeIds as string[]).length).toBeGreaterThan(0);
+  expect(reviewEvents.some((event) => event.type === "path.updated")).toBe(true);
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Review recorded" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByText("Reviews due", { exact: true })).toHaveCount(0);
 });
 
 test("reopens only the failed node and returns to learn", async ({ page }) => {
@@ -883,6 +976,88 @@ test("reopens only the failed node and returns to learn", async ({ page }) => {
   await expect(page.getByText("The update rule", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start this lesson" }).click();
   await expect(page.getByText("Velocity carries across steps")).toBeVisible();
+});
+
+test("surfaces a skip-triggered review as overdue and returns to the diagnostic", async ({ page }) => {
+  await reachDiagnostic(page);
+  await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
+  await expect(page.getByText("strand_1 tier 2: pick the statement that holds.")).toBeVisible();
+
+  for (let index = 0; index < 3; index++) {
+    await page.getByRole("button", { name: "Skip / not sure" }).click();
+    await expect(page.getByRole("timer")).toBeVisible();
+  }
+  await expect(page.getByText("Skip is off after three in a row.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Skip / not sure" })).toBeDisabled();
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+
+  // Move the three skipped attempts past the 72-hour overdue window.
+  const eventsPath = path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl");
+  const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
+  const rewritten = (await readFile(eventsPath, "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const event = JSON.parse(line) as {
+        type: string;
+        at: string;
+        payload: { attempt?: { telemetry?: { skipped?: boolean }; submittedAt?: string } };
+      };
+      if (event.type === "attempt.recorded" && event.payload.attempt?.telemetry?.skipped) {
+        event.at = fourDaysAgo;
+        event.payload.attempt.submittedAt = fourDaysAgo;
+      }
+      return JSON.stringify(event);
+    })
+    .join("\n");
+  await writeFile(eventsPath, `${rewritten}\n`, "utf8");
+
+  await page.goto("/");
+  const overdue = page
+    .locator("section")
+    .filter({ has: page.getByText("Overdue review", { exact: true }) });
+  await expect(overdue).toBeVisible();
+  await overdue.getByRole("link", { name: /Gradient descent with momentum/ }).click();
+
+  await expect(page.getByRole("heading", { name: "Scheduled review" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume without the review" })).toBeVisible();
+  await page.getByRole("button", { name: "Start the scheduled review" }).click();
+
+  await expect(page.getByText("Review: which quantity carries across a step?")).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+  await expect(page.getByText("Review: why does momentum reduce oscillation?")).toBeVisible();
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+  await expect(page.getByText("Review: with beta 0.8 and previous velocity 5")).toBeVisible();
+  await page.getByLabel("Answer").fill("4");
+  await page.getByRole("button", { name: "Submit and see the report" }).click();
+
+  await expect(page.getByRole("heading", { name: "Review complete" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText("3 of 3 held")).toBeVisible();
+  const events = (await readFile(eventsPath, "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { type: string; payload: { kind?: string } });
+  expect(
+    events.some(
+      (event) =>
+        event.type === "refresh.package" &&
+        (event.payload as { quiz?: { kind?: string } }).quiz?.kind === "review",
+    ),
+  ).toBe(true);
+  expect(events.some((event) => event.type === "refresh.completed" && event.payload.kind === "review")).toBe(true);
+
+  await page.getByRole("button", { name: "Continue to Diagnostic" }).click();
+  await expect(page.getByText("Diagnostic · item 1")).toBeVisible();
+  await expect(page.getByRole("timer")).toBeVisible();
+
+  await page.goto("/");
+  await expect(page.getByText("Overdue review", { exact: true })).toHaveCount(0);
 });
 
 test("never exposes answer keys in the timed page", async ({ page }) => {

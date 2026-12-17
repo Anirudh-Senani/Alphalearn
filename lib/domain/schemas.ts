@@ -687,10 +687,18 @@ export type RefreshKind = z.infer<typeof RefreshKindSchema>;
  * idle session resumes; a review does the same for a completed topic. Items
  * are deterministic so the mini report is ready when the last answer lands.
  */
+export const RefreshQuizNodeSchema = z.object({
+  id: NodeIdSchema,
+  conceptId: ConceptIdSchema,
+  label: z.string().trim().min(1).max(200),
+});
+
 export const RefreshQuizSchema = z.object({
   version: contractVersion,
   kind: RefreshKindSchema,
   nodeIds: z.array(NodeIdSchema).min(1),
+  /** The covered nodes and labels at authoring time, kept for reports. */
+  nodes: z.array(RefreshQuizNodeSchema).default([]),
   items: z.array(AssessmentItemSchema).min(1).max(6),
   createdAt: IsoDateTimeSchema,
   model: z.string().min(1).max(200),

@@ -16,6 +16,7 @@ import { ProfileStart } from "@/components/session/profile-start";
 import { RefreshSummary } from "@/components/session/refresh-summary";
 import { RefreshWorkbench } from "@/components/session/refresh-workbench";
 import { ReportSummary } from "@/components/session/report-summary";
+import { ReviewPrompt } from "@/components/session/review-prompt";
 import { ProfileWorkbench } from "@/components/session/profile-workbench";
 import { PathStart } from "@/components/session/path-start";
 import { PathWorkbench } from "@/components/session/path-workbench";
@@ -27,9 +28,10 @@ import { finalBudgetForPath } from "@/lib/final/rules";
 import { publicItemView } from "@/lib/diagnostic/view";
 import { diffPaths } from "@/lib/path/diff";
 import { latestPath } from "@/lib/path/state";
+import { findAcceptedScope } from "@/lib/domain/scope-events";
 import { shortDate } from "@/lib/format/time";
 import { relativeTime } from "@/lib/format/time";
-import { reviewDueAt } from "@/lib/review/schedule";
+import { isReviewDue, reviewDueAt, skipReviewState } from "@/lib/review/schedule";
 import { answeredAssumption } from "@/lib/profile/state";
 import { toLessonView } from "@/lib/lesson/view";
 import { loadDiagnostic } from "@/lib/server/diagnostic";
@@ -101,6 +103,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     refreshView?.stage === "quiz" && refreshView.snapshot.currentItem
       ? publicItemView(refreshView.snapshot.currentItem, acceptedScope)
       : null;
+  const skipReview = skipReviewState(events);
 
   const pathLoaded = session.phase === "plan" ? await loadPath(session.id) : null;
   const pathDiff =
@@ -192,7 +195,17 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        {refreshView?.stage === "prompt" ? (
+        {refreshView?.stage === "review_prompt" ? (
+          <ReviewPrompt
+            sessionId={session.id}
+            variant="overdue"
+            providerReady={providerConfigured}
+            dueLabel={
+              skipReview ? `Overdue since ${shortDate(skipReview.dueAt)}` : "Overdue"
+            }
+            nextStepLabel={PHASE_LABELS[session.phase]}
+          />
+        ) : refreshView?.stage === "prompt" ? (
           <WarmUpPrompt
             sessionId={session.id}
             idleFor={relativeTime(session.lastActivityAt)}
@@ -204,6 +217,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <RefreshWorkbench
             key={refreshItem.id}
             sessionId={session.id}
+            kind={refreshView.run?.quiz.kind ?? "warm_up"}
             item={refreshItem}
             index={refreshView.snapshot.index + 1}
             total={refreshView.snapshot.total}
@@ -373,14 +387,22 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 <dt className="mono-label">Review due</dt>
                 <dd className="mt-1 text-sm text-ink-muted">
                   {shortDate(reviewDueAt(session.updatedAt))}{" "}
-                  · seven days after completion, surfaced on Home only.
+                  · seven days after the last review, surfaced on Home only.
                 </dd>
               </div>
             </dl>
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+              {isReviewDue(session.updatedAt) ? (
+                <Link
+                  href={`/sessions/${session.id}/review`}
+                  className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25"
+                >
+                  Review what held
+                </Link>
+              ) : null}
               <Link
                 href="/"
-                className="rounded-md border border-accent/50 bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent hover:bg-accent/25"
+                className="rounded-md border border-border px-4 py-2.5 text-sm text-ink-muted hover:border-accent/40 hover:text-ink"
               >
                 Back to Home
               </Link>
@@ -644,16 +666,6 @@ function findPathReason(
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index]!;
     if (event.type === "path.updated") return event.payload.reason;
-  }
-  return null;
-}
-
-function findAcceptedScope(
-  events: Awaited<ReturnType<ReturnType<typeof getSessionStore>["readEvents"]>>,
-): Scope | null {
-  for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index]!;
-    if (event.type === "scope.accepted") return event.payload.scope;
   }
   return null;
 }

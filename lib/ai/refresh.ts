@@ -44,7 +44,9 @@ export type RefreshProposal = z.infer<typeof RefreshProposalSchema>;
 
 export interface RefreshRequest {
   kind: RefreshKind;
-  path: LearningPath;
+  path: LearningPath | null;
+  /** Explicit nodes to cover; defaults to every cleared node on the path. */
+  nodes?: PathNode[];
   scope: Scope;
   profile: Profile | null;
   model: string;
@@ -62,7 +64,7 @@ export function clearedNodesFor(path: LearningPath | null): PathNode[] {
 }
 
 export function refreshMessages(request: RefreshRequest): ModelMessage[] {
-  const nodes = clearedNodesFor(request.path);
+  const nodes = request.nodes ?? clearedNodesFor(request.path);
   const beliefs = new Map<string, string[]>();
   for (const belief of request.profile?.beliefs ?? []) {
     const list = beliefs.get(belief.conceptId) ?? [];
@@ -108,7 +110,7 @@ export function refreshMessages(request: RefreshRequest): ModelMessage[] {
         "",
         "Rules:",
         "- Use exactly the strandId values given. Never invent a strand.",
-        "- Cover every listed strand with at least one item. Use 3 to 6 items when that is enough; if more strands are listed than 6, use one item per strand.",
+        "- Cover every listed strand with at least one item. Use 3 to 6 items total; when more than 6 strands are listed, combine related strands in one item's `strandIds` so every strand is still covered within 6 items.",
         "- An item may cover more than one strand by listing them in `strandIds`, but only when one prompt naturally needs both.",
         "- Use only `mcq` or `numeric` items. No written, code or matching items.",
         "- Stay at or below the highest target tier among the strands the item covers. This is retrieval and application, not a climb.",
