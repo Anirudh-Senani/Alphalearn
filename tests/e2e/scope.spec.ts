@@ -102,12 +102,12 @@ test("proposes, edits and accepts a scope into a timed diagnostic", async ({ pag
   await expect(goal).toHaveValue(proposal.goal);
   await goal.fill("be able to tune momentum on a real loss curve");
 
-  await page.getByRole("radio", { name: "10 minutes" }).check();
+  await page.getByRole("radio", { name: "15 minutes" }).check();
   await page.getByRole("button", { name: "Accept scope & start diagnostic" }).click();
 
   await expect(page.getByRole("heading", { name: "Diagnostic", level: 2 })).toBeVisible();
   await expect(page.getByRole("list", { name: "Session phases" })).toContainText("Diagnostic");
-  await expect(page.getByText("A timed adaptive test.", { exact: false })).toBeVisible();
+  await expect(page.getByText("A timed adaptive challenge.", { exact: false })).toBeVisible();
 });
 
 test("normalises drifted model JSON before showing the scope", async ({ page }) => {

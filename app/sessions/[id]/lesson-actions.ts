@@ -23,8 +23,15 @@ export type LessonAnswerState =
         rationale: string | null;
         explanation: string;
         repair: string;
+        insight: string;
         completedNode: boolean;
         needsFreshChecks: boolean;
+        cleanSweep: boolean;
+        answeredCount: number;
+        correctCount: number;
+        packageMisses: number;
+        checkTotal: number;
+        checkNumber: number;
         nextCheck: {
           id: string;
           prompt: string;

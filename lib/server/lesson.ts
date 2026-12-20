@@ -15,6 +15,7 @@ import type {
   SessionManifest,
 } from "@/lib/domain/schemas";
 import { AttemptAnswerSchema } from "@/lib/domain/schemas";
+import { challengeForNode } from "@/lib/lesson/adaptive";
 import {
   missSummaries,
   readLesson,
@@ -126,10 +127,12 @@ export async function startLesson(
   }
 
   const gateway = await budgetedGateway(sessionId, "lesson.authoring");
+  const challenge = challengeForNode(node, path, events);
   const lesson = await proposeLesson(gateway, {
     node,
     scope: diagnostic.scope,
     misses: fresh ? missSummaries(record) : undefined,
+    challenge,
     model: settings.provider.authoringModel,
   });
 
@@ -157,15 +160,26 @@ export interface LessonResult {
   rationale: string | null;
   explanation: string;
   repair: string;
+  /** One plain sentence describing what this attempt shows. */
+  insight: string;
   completedNode: boolean;
   needsFreshChecks: boolean;
+  /** True when the whole package was right on the first attempt each. */
+  cleanSweep: boolean;
   nextCheck: LessonCheckView | null;
+  answeredCount: number;
+  correctCount: number;
+  packageMisses: number;
+  checkTotal: number;
+  /** 1-based number of the check to answer next. */
+  checkNumber: number;
 }
 
 /**
  * Grade one lesson check immediately, record the attempt as evidence, and
- * clear the node when a check passes. A miss records the attempt and leaves
- * the node open for the next check or a fresh package.
+ * clear the node only when every check in the active package has a correct
+ * attempt. A miss records the attempt and leaves the node open for the next
+ * check or a fresh package.
  */
 export async function answerLessonCheck(
   sessionId: string,
@@ -230,8 +244,14 @@ export async function answerLessonCheck(
 
   await refreshProfile(sessionId);
 
+  const afterAttempt = snapshotLesson(
+    readLesson(await store.readEvents(sessionId), input.nodeId),
+  );
+
   let completedNode = false;
-  if (correct) {
+  // The node clears only when every check in this package has a correct
+  // attempt. One right answer never hides the checks still waiting.
+  if (correct && afterAttempt.solved) {
     const completed = await store.readEvents(sessionId);
     const alreadyCompleted = completed.some(
       (event) => event.type === "lesson.step.completed" && event.payload.nodeId === input.nodeId,
@@ -249,7 +269,7 @@ export async function answerLessonCheck(
       const cleared = withNodeStatus(latest, input.nodeId, "cleared", new Date().toISOString());
       await store.appendEvent(sessionId, "path.updated", {
         path: cleared,
-        reason: `Cleared "${node.label}" with a lesson check.`,
+        reason: `Cleared "${node.label}" after every lesson check passed.`,
       });
       await store.updateSession(sessionId, {
         stats: {
@@ -268,15 +288,37 @@ export async function answerLessonCheck(
     readLesson(await store.readEvents(sessionId), input.nodeId),
   );
 
+  const chosenMisconception =
+    answer.kind === "mcq"
+      ? check.item.options.find((option) => option.id === answer.optionId)?.misconception ?? null
+      : null;
+  const total = updated.lesson?.checks.length ?? 0;
+  const cleanSweep = completedNode && updated.packageMisses === 0;
+  const insight = correct
+    ? completedNode
+      ? cleanSweep
+        ? `Clean sweep: all ${total} checks held on the first pass, including ${check.item.capability} at tier ${check.item.tier}. The next node in this strand opens one tier harder.`
+        : `Every check is now right after a repair, including ${check.item.capability} at tier ${check.item.tier}. The next node keeps the target tier steady until a clean pass raises it.`
+      : `That check shows ${check.item.capability} at tier ${check.item.tier} is holding. ${updated.correctCount} of ${total} checks are right so far; keep going, the node stays open until every check holds.`
+    : chosenMisconception
+      ? `This miss names a specific wrong model: ${chosenMisconception} The repair below targets it before the next check.`
+      : `This miss shows the idea is not yet reliable on a fresh case. The repair below targets it; a package with any miss needs a fresh set before the node clears.`;
+
   return {
     correct,
     rationale: grading.rationale ?? null,
     explanation: check.explanation,
     repair: record.lesson.repair,
+    insight,
     completedNode,
-    needsFreshChecks: !correct && updated.needsFreshChecks,
-    nextCheck:
-      correct || updated.needsFreshChecks ? null : publicLessonCheck(updated.currentCheck),
+    needsFreshChecks: updated.needsFreshChecks,
+    cleanSweep,
+    nextCheck: updated.needsFreshChecks ? null : publicLessonCheck(updated.currentCheck),
+    answeredCount: updated.answeredCount,
+    correctCount: updated.correctCount,
+    packageMisses: updated.packageMisses,
+    checkTotal: total,
+    checkNumber: Math.min(updated.currentIndex + 1, updated.lesson?.checks.length ?? 1),
   };
 }
 

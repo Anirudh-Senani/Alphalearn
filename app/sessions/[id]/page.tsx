@@ -25,7 +25,7 @@ import { WarmUpPrompt } from "@/components/session/warm-up-prompt";
 import { PHASE_DESCRIPTIONS, PHASE_LABELS, nextPhases } from "@/lib/domain/phases";
 import { FINAL_MIN_SECONDS, type Scope } from "@/lib/domain/schemas";
 import { finalBudgetForPath } from "@/lib/final/rules";
-import { publicItemView } from "@/lib/diagnostic/view";
+import { diagnosticInsights, publicItemView } from "@/lib/diagnostic/view";
 import { diffPaths } from "@/lib/path/diff";
 import { latestPath } from "@/lib/path/state";
 import { findAcceptedScope } from "@/lib/domain/scope-events";
@@ -93,6 +93,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         attempt.answer.kind !== "unanswered" &&
         !attempt.telemetry.skipped,
     ).length ?? 0;
+  const diagnosticInsightLines = diagnostic
+    ? diagnosticInsights({
+        attempts: diagnostic.record.attempts,
+        blueprint: diagnostic.record.blueprint,
+        scope: diagnostic.record.scope,
+      })
+    : [];
 
   const profileLoaded =
     session.phase === "profile" || session.phase === "assumption"
@@ -203,6 +210,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div key={session.phase} className="phase-enter min-w-0">
         {refreshView?.stage === "review_prompt" ? (
           <ReviewPrompt
             sessionId={session.id}
@@ -264,11 +272,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               pendingCount={diagnostic.snapshot.pendingCount}
               ungradedCount={ungradedCount}
               itemCount={diagnostic.record.blueprint?.items.length ?? 0}
+              insights={diagnosticInsightLines}
             />
           ) : !diagnostic.record.started || !diagnostic.record.blueprint ? (
             <DiagnosticStart
               sessionId={session.id}
-              minutes={Math.round((diagnostic.record.scope?.diagnosticBudgetSeconds ?? 900) / 60)}
+              minutes={Math.round((diagnostic.record.scope?.diagnosticBudgetSeconds ?? 1200) / 60)}
               providerReady={providerReady}
               itemCount={diagnostic.record.blueprint?.items.length ?? null}
             />
@@ -584,6 +593,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </div>
         </section>
         )}
+        </div>
 
         <aside className="space-y-4">
           <div data-reveal className="quiet-panel p-4">

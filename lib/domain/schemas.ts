@@ -128,7 +128,7 @@ export const ScopeSchema = z.object({
   verdict: TopicVerdictSchema,
   refusalReason: z.enum(["safety", "support", "regulated_advice"]).optional(),
   refusalMessage: z.string().trim().max(800).optional(),
-  diagnosticBudgetSeconds: z.number().int().min(300).max(1200).default(900),
+  diagnosticBudgetSeconds: z.number().int().min(300).max(1800).default(1200),
 }).superRefine((scope, ctx) => {
   if (scope.verdict !== "accepted") return;
   if (scope.strands.length === 0) {
@@ -626,10 +626,44 @@ export type ArtifactSpec = z.infer<typeof ArtifactSpecSchema>;
 // Lessons
 // ---------------------------------------------------------------------------
 
+export const LessonVariableSchema = z.object({
+  symbol: z.string().trim().min(1).max(40),
+  meaning: z.string().trim().min(1).max(200),
+});
+
+export type LessonVariable = z.infer<typeof LessonVariableSchema>;
+
+export const LessonEquationStepSchema = z.object({
+  expression: z.string().trim().min(1).max(300),
+  note: z.string().trim().min(1).max(400),
+});
+
+export type LessonEquationStep = z.infer<typeof LessonEquationStepSchema>;
+
+export const LessonEquationSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  expression: z.string().trim().min(1).max(300),
+  steps: z.array(LessonEquationStepSchema).min(1).max(6),
+  variables: z.array(LessonVariableSchema).min(1).max(8),
+});
+
+export type LessonEquation = z.infer<typeof LessonEquationSchema>;
+
+export const LessonKeyTermSchema = z.object({
+  term: z.string().trim().min(1).max(80),
+  meaning: z.string().trim().min(1).max(300),
+});
+
+export type LessonKeyTerm = z.infer<typeof LessonKeyTermSchema>;
+
 export const LessonReadingSchema = z.object({
   title: z.string().trim().min(1).max(200),
   paragraphs: z.array(z.string().trim().min(1).max(2000)).min(2).max(4),
   keyPoints: z.array(z.string().trim().min(1).max(400)).min(2).max(4),
+  /** Worked symbolic relation with numbered steps and named variables. */
+  equations: z.array(LessonEquationSchema).max(2).default([]),
+  /** Important terms highlighted in the prose with their plain-language meaning. */
+  keyTerms: z.array(LessonKeyTermSchema).max(6).default([]),
 });
 
 export type LessonReading = z.infer<typeof LessonReadingSchema>;
@@ -642,6 +676,16 @@ export const LessonCheckSchema = z.object({
 
 export type LessonCheck = z.infer<typeof LessonCheckSchema>;
 
+export const LessonChallengeSchema = z.object({
+  /** Entry tier for this lesson, adapted from the previous cleared node. */
+  tier: z.number().int().min(1).max(5),
+  /** The node's planned target tier before adaptation. */
+  baseTier: z.number().int().min(1).max(6),
+  reason: z.string().trim().min(1).max(300).nullable().default(null),
+});
+
+export type LessonChallenge = z.infer<typeof LessonChallengeSchema>;
+
 export const LessonPackageSchema = z.object({
   version: contractVersion,
   nodeId: NodeIdSchema,
@@ -649,6 +693,7 @@ export const LessonPackageSchema = z.object({
   checks: z.array(LessonCheckSchema).min(1).max(3),
   /** Shown after a miss, in place of repeating the whole reading. */
   repair: z.string().trim().min(1).max(1500),
+  challenge: LessonChallengeSchema.optional(),
   createdAt: IsoDateTimeSchema,
   model: z.string().min(1).max(200),
 });

@@ -85,8 +85,9 @@ current support, and offer a nearby topic if one exists.
 
 ## Phase 1 — Diagnose
 
-Prefer a timed, adaptive test when the goal is a real learning placement decision. The test
-should normally be 15 minutes and never exceed 20 unless the learner explicitly asks.
+Prefer a timed, adaptive test when the goal is a real learning placement decision. Default to
+20 minutes with 15- and 30-minute choices (accepted range 5–30 minutes). Start easier and let
+the test ramp upward rather than opening mid-curve.
 
 Design items that each carry:
 
@@ -102,14 +103,20 @@ spend most of the test on isolated recall. Higher tiers combine concepts.
 
 Adaptive climb:
 
-- start with breadth at an accessible tier;
+- start at tier 1 with breadth coverage, then ramp upward on hits;
 - correct → higher tier, combining a concept with its prerequisite or an extension;
 - miss → same-tier item in another context, or a lower-tier item that embeds the prerequisite
-  in a different problem;
+  in a different problem; on equal-distance tier ties, climb after a hit and ease down after a
+  miss so a duplicate lower-tier item never blocks the ramp;
 - balance breadth, information gain and remaining time.
 
 Use MCQ, numeric/math and short written items. Cap written answers at 300 words unless the
-learner asks for more. No feedback during the diagnostic.
+learner asks for more. Per sitting, limit written items to 2 and numeric items to 3 so breadth
+and pacing hold. Set realistic time expectations per item (about 35–75s early MCQ, 60–100s
+higher-tier MCQ, 120–240s numeric, 240–420s written). Never reveal correctness during the
+diagnostic. When the sitting closes, return plain behavioural insight (time, pace by strand,
+skipped or unanswered counts, post-close written grading) and never a score or distractor
+leak.
 
 Always offer **Skip / Not sure**. Limit consecutive skips (default three); after the limit,
 disable Skip for the rest of the test and schedule a review within 72 hours. On timeout,
@@ -168,13 +175,26 @@ Build the smallest dependency path from the current profile to the agreed goal.
 
 A lesson step is:
 
-1. a short reading block;
+1. a short reading block with worked equations (2–5 numbered steps plus a variable glossary)
+   and 2–5 highlighted key terms;
 2. one interactive artifact or worked example;
-3. one check;
+3. two or three checks ordered from recognition to application or transfer;
 4. practice where appropriate.
 
-The learner must attempt the check before continuing. A miss triggers repair before anything
-is built on it. Use progressive hints in practice, never in the diagnostic or final.
+The node clears only when **every check in the active package has a correct attempt**. A correct
+check returns its explanation and a plain insight naming the capability, tier and progress. A
+miss returns the rationale, explanation, a repair note and an insight naming the specific
+misconception; the node stays open and the remaining checks continue. If every check has been
+tried and at least one missed, build a fresh package of checks; the node clears only when every
+fresh check passes. Never erase the earlier miss. Use progressive hints in practice, never in
+the diagnostic or final.
+
+Adapt the entry challenge from trial and error, not completion percentage. A clean sweep on the
+previous cleared node in the same strand raises the next lesson's entry tier by one (cap 5); a
+node that needed a repair eases the next lesson by one tier (floor 1). Keep the planned target
+tier on the path for the final review, and spread the package's checks across the entry ladder.
+Show mastery as a 1–5 tier ladder (Recall, Apply, Connect, Transfer, Master). Lessons remain
+untimed and carry no streak loss, coins or shaming copy.
 
 Useful activity types:
 
@@ -186,14 +206,17 @@ Useful activity types:
 - generated consequential mini-game;
 - project from a boilerplate, only when the environment can run and verify it safely.
 
-For generated interactive artifacts:
+For generated interactive artifacts (see `skills/interactive-artifact/SKILL.md`):
 
 1. write a brief: objective, causal relationship, controls, prediction, misconception,
    success criteria;
-2. generate one self-contained artifact;
+2. generate one compact interactive workbench, self-contained in a single HTML document with
+   inline CSS/JS: header with causal claim, workspace stage and labelled controls, live readout
+   tiles, prediction card, worked relation with numbered steps, what-to-notice line and state
+   strip; no external fonts, libraries, URLs or network APIs; warm-dark host tokens;
 3. run it in a sandbox with no network or host access;
 4. verify initial render, controls, reset, deterministic replay, causal/ablation behaviour,
-   layout, reduced motion, console errors and request failures;
+   layout at desktop and narrow widths, reduced motion, console errors and request failures;
 5. review screenshots for legibility and truth when possible;
 6. repair up to a fixed cap, then fall back to a safe static explanation.
 
@@ -218,6 +241,10 @@ The info view should expose:
 - **one explanation** — the hypothesis;
 - **other possibilities** — alternatives;
 - **what would disambiguate** — the next probe.
+
+After a diagnostic or final, separate behavioural insight from correctness: pacing, effort,
+skipped or unanswered items and post-close grading are shown plainly without revealing answers
+early.
 
 ## Phase 6 — State an assumption
 

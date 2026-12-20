@@ -11,6 +11,7 @@ import {
 } from "@/app/sessions/[id]/diagnostic-actions";
 import type { AttemptAnswer } from "@/lib/domain/schemas";
 import type { DiagnosticItemView } from "@/lib/diagnostic/view";
+import { MasteryLadder } from "@/components/session/mastery-ladder";
 
 interface Props {
   sessionId: string;
@@ -187,6 +188,9 @@ export function DiagnosticWorkbench({
             </span>
             <span className="text-xs text-ink-muted">{item.strandLabel}</span>
           </div>
+          <div className="mt-2">
+            <MasteryLadder tier={item.tier} compact />
+          </div>
         </div>
         <div className="text-right">
           <p
@@ -199,6 +203,9 @@ export function DiagnosticWorkbench({
           </p>
           <p className="mt-1 text-[0.6875rem] text-ink-faint">
             {answeredCount} of {plannedCount} answered
+          </p>
+          <p className="mt-0.5 text-[0.6875rem] text-ink-faint">
+            A hit climbs a tier; feedback unlocks when the sitting closes.
           </p>
         </div>
       </div>

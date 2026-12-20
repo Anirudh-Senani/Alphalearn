@@ -1,8 +1,6 @@
 # AlphaLearn — canonical loop specification
 
-Status: accepted  
-Version: 1.1  
-Date: 2026-12-17
+Status: accepted · Version: 1.2 · Date: 2026-12-19
 
 This document is the product source of truth. The application prompts, the portable
 learning-loop skill and the tests must agree with it. When a decision changes, change this
@@ -41,6 +39,12 @@ host code owns state, grading gates, persistence and progression.
    only required external service.
 10. **Progress is visible without reducing understanding to one score.** Path completion may be
     a percentage; understanding is described through evidence-backed capabilities.
+11. **Adaptation runs on trial and error.** Difficulty and challenge adjust from how a learner
+    recovers after a miss and how cleanly an earlier node held, not from a completion
+    percentage. A repair eases the next entry tier; a clean sweep raises it.
+12. **Every action returns readable insight.** Practice feedback and diagnostic summaries explain
+    what the evidence shows in plain language. Diagnostic and final insights stay behavioural
+    (pacing, effort, unanswered items) and never reveal correctness before grading closes.
 
 ## 3. Session phases
 
@@ -99,8 +103,10 @@ support, and may offer a nearby topic. Refusal is a scope outcome, not a model f
 
 ## 5. Diagnostic
 
-The first diagnostic is a timed adaptive test. It should normally finish within 15 minutes and
-must never exceed 20 minutes. The default is 15 minutes, with 10- and 20-minute options.
+The first diagnostic is a timed adaptive test. The default sitting is 20 minutes, with 15- and
+30-minute options (accepted budget range 5–30 minutes; default 20 minutes). It opens at tier 1
+and ramps upward as the learner holds ideas, so an early sitting feels approachable instead of
+starting mid-curve.
 
 ### 5.1 Item design
 
@@ -119,15 +125,23 @@ prerequisite or require transfer to a new representation.
 
 The diagnostic contains MCQ, numeric/math and short written items. Written answers are capped
 at 300 words. They are included because deliberation is evidence, not despite the grading delay.
+A single sitting is limited to at most **2 written** and **3 numeric** items so the test stays
+responsive and writing does not crowd out breadth. Time expectations match the response mode
+(about 35–75s for early MCQ, 60–100s for higher-tier MCQ, 120–240s for numeric and 240–420s for
+written) and the blueprint limits authored banks to 4–6 items per strand (18–30 total, ≤4 written
+and ≤6 numeric) before scheduler caps apply.
 
 ### 5.2 Adaptive climb
 
 There is no fixed question count.
 
-- The scheduler starts with breadth coverage at an accessible tier.
+- The scheduler starts at **tier 1** with breadth coverage, then ramps upward on hits.
 - A correct item raises the tier and combines the concept with a prerequisite or extension.
 - A miss selects either a same-tier item in a different context or a lower-tier item that embeds
   the prerequisite in a different problem. It does not simply repeat an isolated prerequisite.
+  Equal-distance tier ties climb after a hit and ease down after a miss so a duplicate lower-tier
+  item never blocks the ramp.
+- The sitting caps written items at 2 and numeric items at 3; remaining selection stays MCQ.
 - The scheduler balances breadth coverage, information gain and remaining time.
 - The test ends when time expires, when the learner chooses **Finish**, or when the blueprint is
   exhausted. If the learner answers all scheduled items before time, it ends immediately.
@@ -144,7 +158,7 @@ There is no fixed question count.
 - The learner may end the test early. Confirmation is required.
 - Practice, lessons, pop quizzes and reviews are never timed.
 
-### 5.4 Silent behavioural evidence
+### 5.4 Silent behavioural evidence and closing insight
 
 The client records, locally and per item:
 
@@ -158,6 +172,12 @@ The client records, locally and per item:
 
 Raw pointer traces are not stored. Compact derived timing and change summaries are persisted
 because later sessions need a personal baseline.
+
+When the sitting closes, the summary shows **What this sitting showed**: plain observations on
+time and average pace, which strand took the most time, skipped/unanswered items (counted as
+unanswered, not wrong), and written answers graded after the timer. It never labels an item
+correct or incorrect and never leaks distractor misconceptions; correctness stays in the
+evidence-based profile.
 
 Behavioural signals are weak evidence. They are interpreted relative to the learner's own
 baseline for comparable item length, tier and capability. They never determine a grade alone
@@ -240,13 +260,33 @@ example "Added chain rule because the momentum update depends on it."
 
 A lesson step contains:
 
-1. one short reading block;
-2. one interactive artifact;
-3. one check;
+1. one short reading block with worked equations (2–5 numbered steps, variable glossary) and
+   2–5 highlighted key terms;
+2. one interactive artifact (or its safe static fallback);
+3. two or three checks ordered from recognition to application/transfer (MCQ or numeric);
 4. practice where the activity type warrants it.
 
-The learner must attempt the check before continuing. A miss triggers repair before anything is
-built on top. Practice may use progressive hints; the diagnostic and final review do not.
+The learner must attempt every check; the node clears **only when every check in the active
+package has a correct attempt**. A correct check returns its explanation and a readable insight
+naming the capability, tier and current progress. A miss returns the rationale, explanation, a
+repair note and an insight naming the specific misconception; the node stays open and the next
+check or repair follows. If every check in a package has been tried and at least one missed, a
+fresh package of checks is required, and the node clears only when every fresh check passes. A
+previous miss is never erased from the record.
+
+**Adaptive challenge.** The earlier node in the same strand sets this lesson's entry tier:
+
+- a clean sweep (all checks right on the first pass) opens the next lesson **one tier harder**
+  (cap tier 5);
+- a node that needed a repair eases the next lesson **one tier lower** (floor tier 1) so the
+  learner can rebuild momentum;
+- the planned target tier stays on the path for the final review;
+- checks in the package spread across the entry tier ladder (with three checks, the first sits
+  one tier below the entry tier and the last one tier above).
+
+The mastery ladder visualizes tier 1–5 as Recall, Apply, Connect, Transfer and Master. Lessons
+are untimed and carry no streak loss, coins or shaming copy. Practice may use progressive hints;
+the diagnostic and final review do not.
 
 Question and practice types in scope:
 
@@ -265,10 +305,15 @@ Project-from-boilerplate is deferred.
 Interactive teaching artifacts are generated per concept, then verified.
 
 1. The planner writes an instrument brief: objective, causal relationship, parameters, controls,
-   prediction moment, misconception, success criteria and style constraints.
-2. A builder writes one self-contained HTML document using inline CSS/JS and Canvas or SVG. The
-   document exposes a deterministic harness API (`reset`, `setParam`, `step`, `getState`) and
-   validated interaction events.
+   prediction moment, misconception, success criteria and style constraints (`brief-2` prompt).
+2. A builder writes one self-contained HTML document using inline CSS/JS and Canvas or SVG,
+   following `skills/interactive-artifact/SKILL.md`: a compact interactive workbench with header
+   and causal claim, workspace stage plus labelled controls, 2–4 live readout tiles, a prediction
+   card, a worked relation with numbered steps, a "what to notice" line and a state strip. It
+   exposes a deterministic harness API (`reset`, `setParam`, `step`, `getState`) and validated
+   interaction events (`artifact-2` prompt). No external fonts, libraries, CDNs, URLs or network
+   APIs are permitted; system fonts and Unicode math are used with the host's warm-dark token
+   palette (`#121117`, `#1f1e23`, `#2e2d33`, `#f7f6f3`, `#a8a6b0`, `#d7b56d`).
 3. The artifact runs in an opaque-origin iframe with scripts allowed and network access blocked.
 4. A Playwright verifier runs generic and concept-specific probes:
    - initial render, required controls, reset and deterministic replay;

@@ -28,7 +28,7 @@ const AcceptInput = z.object({
   goal: z.string().trim().min(3, "Write a concrete goal.").max(500),
   depth: z.string().trim().max(400).optional(),
   clarificationAnswer: z.string().trim().max(1000).optional(),
-  minutes: z.enum(["10", "15", "20"]).default("15"),
+  minutes: z.enum(["15", "20", "30"]).default("20"),
 });
 
 export async function proposeScopeAction(

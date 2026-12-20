@@ -20,6 +20,7 @@ export function DiagnosticSummary({
   pendingCount,
   ungradedCount,
   itemCount,
+  insights,
 }: {
   sessionId: string;
   reason: "timeout" | "finished" | "blueprint_exhausted" | "skip_limit";
@@ -29,6 +30,7 @@ export function DiagnosticSummary({
   pendingCount: number;
   ungradedCount: number;
   itemCount: number;
+  insights: string[];
 }) {
   const [state, action] = useActionState(continueToProfileAction, initialState);
 
@@ -72,15 +74,36 @@ export function DiagnosticSummary({
         </p>
       ) : null}
 
+      {insights.length > 0 ? (
+        <div className="mt-5 border-t border-border pt-4">
+          <p className="mono-label">What this sitting showed</p>
+          <ul className="mt-2 space-y-2">
+            {insights.map((insight, index) => (
+              <li key={index} className="flex gap-2 text-sm leading-relaxed text-ink-muted">
+                <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+                <span>{insight}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       <p className="mt-4 text-xs leading-relaxed text-ink-faint">
         The profile shows what the evidence supports, where it conflicts and what remains unknown.
         It is not a score.
       </p>
 
-      <form action={action} className="mt-5">
-        <input type="hidden" name="sessionId" value={sessionId} />
-        <ContinueButton />
-      </form>
+      <div className="mt-5 border-t border-border pt-4">
+        <p className="mono-label">Next</p>
+        <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-muted">
+          The evidence becomes a working profile: what holds, where signals conflict, and what is
+          still unknown. You can correct it before any path is planned.
+        </p>
+        <form action={action} className="mt-3">
+          <input type="hidden" name="sessionId" value={sessionId} />
+          <ContinueButton />
+        </form>
+      </div>
 
       {state.status === "error" ? (
         <div className="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">

@@ -10,6 +10,7 @@ import {
 } from "@/app/sessions/[id]/final-actions";
 import type { AttemptAnswer } from "@/lib/domain/schemas";
 import type { DiagnosticItemView } from "@/lib/diagnostic/view";
+import { MasteryLadder } from "@/components/session/mastery-ladder";
 
 export function FinalWorkbench({
   sessionId,
@@ -152,6 +153,9 @@ export function FinalWorkbench({
               {item.capability}
             </span>
             <span className="text-xs text-ink-muted">{item.strandLabel}</span>
+          </div>
+          <div className="mt-2">
+            <MasteryLadder tier={item.tier} compact />
           </div>
         </div>
         <div className="text-right">

@@ -56,14 +56,13 @@ describe("scope", () => {
     verdict: "accepted",
   };
 
-  it("defaults the diagnostic budget to fifteen minutes", () => {
-    expect(ScopeSchema.parse(scope).diagnosticBudgetSeconds).toBe(900);
+  it("defaults the diagnostic budget to twenty minutes", () => {
+    expect(ScopeSchema.parse(scope).diagnosticBudgetSeconds).toBe(1200);
   });
 
-  it("clamps the diagnostic budget between five and twenty minutes", () => {
-    expect(ScopeSchema.safeParse({ ...scope, diagnosticBudgetSeconds: 1800 }).success).toBe(
-      false,
-    );
+  it("clamps the diagnostic budget between five and thirty minutes", () => {
+    expect(ScopeSchema.safeParse({ ...scope, diagnosticBudgetSeconds: 1800 }).success).toBe(true);
+    expect(ScopeSchema.safeParse({ ...scope, diagnosticBudgetSeconds: 2400 }).success).toBe(false);
     expect(ScopeSchema.safeParse({ ...scope, diagnosticBudgetSeconds: 60 }).success).toBe(false);
   });
 

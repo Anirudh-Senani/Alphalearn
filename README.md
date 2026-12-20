@@ -15,12 +15,16 @@ progression.
 ## Status
 
 The loop runs end to end locally: the local store, two-pane shell, provider settings with
-keychain-backed secrets, spend budgets, topic scoping, the timed adaptive diagnostic, the
-evidence-based profile and calibration checkpoint, a goal-conditioned path with a visible
-diff, the verified artifact forge, lesson steps, the timed final review, the report and
-optional side quests. Persistent carry memory, labelled patterns behind evidence thresholds,
-gated advanced analysis, 24-hour warm-ups and spaced or skip-triggered untimed reviews are
-also in place. The same loop is available as a portable skill.
+keychain-backed secrets, spend budgets, topic scoping, the timed adaptive diagnostic (starts at
+tier 1, ramps upward, 20-minute default with 15/30-minute options, capped at 2 written and 3
+numeric items per sitting), the evidence-based profile and calibration checkpoint, a
+goal-conditioned path with a visible diff, lessons whose readings include worked equations and
+highlighted key terms and whose nodes clear only when every check passes, trial-and-error
+adaptive challenge tiers, per-action insight, the verified artifact forge, the timed final
+review, the report and optional side quests. Persistent carry memory, labelled patterns behind
+evidence thresholds, gated advanced analysis, 24-hour warm-ups and spaced or skip-triggered
+untimed reviews are also in place. The same loop is available as a portable skill, and the
+artifact workbench structure is codified in `skills/interactive-artifact/SKILL.md`.
 
 Model calls go through an OpenAI-compatible gateway that always sends the JSON Schema contract
 in the prompt, validates locally, strips null optional keys, applies boundary normalizers for
@@ -38,6 +42,7 @@ reduced motion).
 - [Provider and secret handling](docs/adr/0004-model-gateway-and-secrets.md)
 - [UI system and motion](docs/adr/0005-ui-system-and-motion.md)
 - [Portable learning-loop skill](skills/learning-loop/SKILL.md)
+- [Interactive artifact generation skill](skills/interactive-artifact/SKILL.md)
 - [Sandflow/Dust UI reference skill](skills/sandflow-ui-system/SKILL.md)
 
 ## Run

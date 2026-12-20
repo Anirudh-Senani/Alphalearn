@@ -68,6 +68,24 @@ function proposal(): LessonProposal {
         "Momentum is a running average of past gradients.",
         "A larger coefficient remembers more of the previous direction.",
       ],
+      equations: [
+        {
+          title: "Velocity update",
+          expression: "v_t = beta * v_{t-1} + lr * grad",
+          steps: [
+            { expression: "v_t = beta * v_{t-1}", note: "Carry a fraction beta of the previous velocity." },
+            { expression: "v_t = beta * v_{t-1} + lr * grad", note: "Add the new gradient step." },
+          ],
+          variables: [
+            { symbol: "beta", meaning: "How much of the old direction survives." },
+            { symbol: "lr", meaning: "Learning rate." },
+          ],
+        },
+      ],
+      keyTerms: [
+        { term: "velocity", meaning: "A running average of past gradients." },
+        { term: "coefficient", meaning: "How much old direction is kept." },
+      ],
     },
     checks: [
       {
@@ -162,8 +180,12 @@ describe("lesson materialization", () => {
 
     const numeric = lesson.checks[1]!.item;
     expect(numeric.type).toBe("numeric");
+    expect(numeric.tier).toBe(4);
     expect(numeric.numericAnswer).toBe(9);
     expect(numeric.tolerance).toBeGreaterThan(0);
+    expect(lesson.challenge).toEqual({ tier: 3, baseTier: 3, reason: null });
+    expect(lesson.reading.equations).toHaveLength(1);
+    expect(lesson.reading.keyTerms[0]!.term).toBe("velocity");
   });
 
   it("refuses a correct index that names no option", () => {
@@ -208,7 +230,7 @@ describe("lesson state", () => {
     expect(snapshot.lastFeedback?.explanation).toContain("previous velocity");
   });
 
-  it("marks a correct check solved and nulls the open check", () => {
+  it("does not mark the node solved after one correct check", () => {
     const lesson = lessonPackage();
     const events = [
       event(0, "lesson.package", { nodeId: node.id, lesson }),
@@ -219,9 +241,54 @@ describe("lesson state", () => {
       }),
     ];
     const snapshot = snapshotLesson(readLesson(events, node.id));
-    expect(snapshot.solved).toBe(true);
-    expect(snapshot.currentCheck).toBeNull();
+    expect(snapshot.solved).toBe(false);
+    expect(snapshot.correctCount).toBe(1);
+    expect(snapshot.answeredCount).toBe(1);
+    expect(snapshot.currentCheck?.id).toBe(lesson.checks[1]!.item.id);
     expect(snapshot.lastFeedback?.correct).toBe(true);
+  });
+
+  it("marks the node solved only when every check is right", () => {
+    const lesson = lessonPackage();
+    const events = [
+      event(0, "lesson.package", { nodeId: node.id, lesson }),
+      event(1, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[0],
+        attempt: attemptFor(lesson.checks[0]!.item, true),
+      }),
+      event(2, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[1],
+        attempt: attemptFor(lesson.checks[1]!.item, true),
+      }),
+    ];
+    const snapshot = snapshotLesson(readLesson(events, node.id));
+    expect(snapshot.solved).toBe(true);
+    expect(snapshot.packageMisses).toBe(0);
+    expect(snapshot.currentCheck).toBeNull();
+  });
+
+  it("still asks for fresh checks when one check was right and one missed", () => {
+    const lesson = lessonPackage();
+    const events = [
+      event(0, "lesson.package", { nodeId: node.id, lesson }),
+      event(1, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[0],
+        attempt: attemptFor(lesson.checks[0]!.item, true),
+      }),
+      event(2, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[1],
+        attempt: attemptFor(lesson.checks[1]!.item, false),
+      }),
+    ];
+    const snapshot = snapshotLesson(readLesson(events, node.id));
+    expect(snapshot.solved).toBe(false);
+    expect(snapshot.packageMisses).toBe(1);
+    expect(snapshot.needsFreshChecks).toBe(true);
+    expect(snapshot.currentCheck).toBeNull();
   });
 
   it("asks for fresh checks once every check in the package is used", () => {
@@ -348,5 +415,105 @@ describe("profile with lesson evidence", () => {
     );
     expect(belief).toBeDefined();
     expect(belief!.evidenceIds.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+
+describe("lesson reading highlights", () => {
+  it("highlights key terms case-insensitively without touching the rest", async () => {
+    const { highlightSegments, keyTermFor } = await import("@/lib/lesson/reading");
+    const segments = highlightSegments(
+      "Momentum keeps a running Velocity. velocity carries direction.",
+      ["velocity", "momentum"],
+    );
+    expect(segments.map((segment) => segment.text).join("")).toBe(
+      "Momentum keeps a running Velocity. velocity carries direction.",
+    );
+    expect(segments.filter((segment) => segment.highlight).map((segment) => segment.text)).toEqual([
+      "Momentum",
+      "Velocity",
+      "velocity",
+    ]);
+    expect(
+      keyTermFor("velocity", [{ term: "Velocity", meaning: "Running average." }])?.meaning,
+    ).toBe("Running average.");
+  });
+});
+
+describe("adaptive lesson challenge", () => {
+  it("raises the next lesson after a clean sweep and eases it after a repair", async () => {
+    const { challengeForNode } = await import("@/lib/lesson/adaptive");
+    const { lessonCheckTier } = await import("@/lib/ai/lesson");
+    const lesson = lessonPackage();
+    const otherNode: PathNode = { ...node, id: "nod_2", label: "Why it helps" };
+    const path = {
+      version: 1 as const,
+      id: "pth_1",
+      sessionId: "ses_test",
+      scopeId: "scope",
+      revision: 1,
+      goal: "be able to predict momentum",
+      nodes: [{ ...node, status: "cleared" as const }, otherNode],
+      edges: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    const cleanEvents = [
+      event(0, "lesson.package", { nodeId: node.id, lesson }),
+      event(1, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[0],
+        attempt: attemptFor(lesson.checks[0]!.item, true),
+      }),
+      event(2, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[1],
+        attempt: attemptFor(lesson.checks[1]!.item, true),
+      }),
+      event(3, "lesson.step.completed", { nodeId: node.id, evidenceIds: [] }),
+    ];
+    const raised = challengeForNode(otherNode, path, cleanEvents);
+    expect(raised.tier).toBe(4);
+    expect(raised.reason).toContain("Clean sweep");
+
+    const repairedAt = "2026-12-16T11:30:00.000Z";
+    const fresh = materializeLesson(proposal(), {
+      node: { ...node, status: "cleared" },
+      model: "mock",
+      now: repairedAt,
+      generateId: idFactory(),
+    });
+    const repairedEvents = [
+      event(0, "lesson.package", { nodeId: node.id, lesson }),
+      event(1, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[0],
+        attempt: attemptFor(lesson.checks[0]!.item, true),
+      }),
+      event(2, "lesson.check.answered", {
+        nodeId: node.id,
+        check: lesson.checks[1],
+        attempt: attemptFor(lesson.checks[1]!.item, false),
+      }),
+      event(3, "lesson.package", { nodeId: node.id, lesson: fresh }, repairedAt),
+      event(4, "lesson.check.answered", {
+        nodeId: node.id,
+        check: fresh.checks[0],
+        attempt: attemptFor(fresh.checks[0]!.item, true, "2026-12-16T11:31:00.000Z"),
+      }, "2026-12-16T11:31:00.000Z"),
+      event(5, "lesson.check.answered", {
+        nodeId: node.id,
+        check: fresh.checks[1],
+        attempt: attemptFor(fresh.checks[1]!.item, true, "2026-12-16T11:32:00.000Z"),
+      }, "2026-12-16T11:32:00.000Z"),
+      event(6, "lesson.step.completed", { nodeId: node.id, evidenceIds: [] }),
+    ];
+    const eased = challengeForNode(otherNode, path, repairedEvents);
+    expect(eased.tier).toBe(2);
+    expect(eased.reason).toContain("needed a repair");
+
+    expect(lessonCheckTier(0, 3, 3)).toBe(2);
+    expect(lessonCheckTier(1, 3, 3)).toBe(3);
+    expect(lessonCheckTier(2, 3, 3)).toBe(4);
   });
 });

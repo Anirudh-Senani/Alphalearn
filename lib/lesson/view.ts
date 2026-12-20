@@ -1,4 +1,8 @@
-import type { AssessmentItem, LessonReading } from "@/lib/domain/schemas";
+import type {
+  AssessmentItem,
+  LessonChallenge,
+  LessonReading,
+} from "@/lib/domain/schemas";
 import type { LessonSnapshot } from "@/lib/lesson/state";
 
 export interface LessonCheckView {
@@ -23,7 +27,11 @@ export interface LessonView {
   solved: boolean;
   completed: boolean;
   needsFreshChecks: boolean;
+  answeredCount: number;
+  correctCount: number;
+  packageMisses: number;
   misses: number;
+  challenge: LessonChallenge | null;
   lastFeedback: LessonFeedbackView | null;
   checkNumber: number;
   checkTotal: number;
@@ -54,7 +62,11 @@ export function toLessonView(snapshot: LessonSnapshot): LessonView | null {
     solved: snapshot.solved,
     completed: snapshot.completedAt !== null,
     needsFreshChecks: snapshot.needsFreshChecks,
+    answeredCount: snapshot.answeredCount,
+    correctCount: snapshot.correctCount,
+    packageMisses: snapshot.packageMisses,
     misses: snapshot.misses,
+    challenge: snapshot.lesson.challenge ?? null,
     lastFeedback: snapshot.lastFeedback,
     checkNumber: snapshot.currentIndex + 1,
     checkTotal: snapshot.lesson.checks.length,

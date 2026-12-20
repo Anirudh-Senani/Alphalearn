@@ -12,6 +12,8 @@ import {
   sanitizeArtifactHtml,
   type InstrumentBrief,
 } from "@/lib/artifact/spec";
+import { artifactMessages } from "@/lib/ai/artifact";
+import { briefMessages } from "@/lib/ai/brief";
 
 const now = "2026-12-16T10:00:00.000Z";
 
@@ -105,6 +107,53 @@ describe("fallback artifact", () => {
     expect(sanitized.html).toContain("Momentum in gradient descent");
     expect(sanitized.html).toContain("The interactive version could not be verified");
     expect(sanitized.html).not.toContain("__alphalearn");
+    expect(sanitized.html).toContain("#121117");
+    expect(sanitized.html).toContain("#1f1e23");
+  });
+});
+
+describe("artifact prompts", () => {
+  it("codifies the interactive lab structure and offline hard rules", () => {
+    const messages = artifactMessages({ brief, model: "mock" });
+    const system = messages[0]!.content;
+    expect(system).toContain("compact interactive lab");
+    expect(system).toContain("Workspace");
+    expect(system).toContain("readout tiles");
+    expect(system).toContain("prediction card");
+    expect(system).toContain("numbered steps");
+    expect(system).toContain("#121117");
+    expect(system).toContain("No external files");
+    expect(system).not.toContain("cdn");
+  });
+
+  it("asks the brief for one manipulable causal relationship but no quiz or rewards", () => {
+    const messages = briefMessages({
+      node: {
+        id: "nod_1",
+        conceptId: "cpt_strand_1",
+        label: "The update rule",
+        kind: "critical",
+        status: "current",
+        targetTier: 3,
+        reason: "It carries the goal.",
+        activityTypes: ["mcq"],
+        requires: [],
+      },
+      scope: {
+        version: 1,
+        goal: "be able to predict momentum",
+        strands: [{ id: "strand_1", label: "The update rule" }],
+        prerequisites: [],
+        verdict: "accepted",
+        diagnosticBudgetSeconds: 1200,
+      },
+      profile: { beliefs: [] } as never,
+      model: "mock",
+    });
+    const system = messages[0]!.content;
+    expect(system).toContain("compact interactive lab");
+    expect(system).toContain("No quiz questions, scores, badges");
+    expect(system).toContain("predictionQuestion");
   });
 });
 

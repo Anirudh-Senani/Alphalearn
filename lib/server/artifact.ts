@@ -15,7 +15,7 @@ import { budgetedGateway } from "@/lib/server/budget";
 import { getSettingsStore } from "@/lib/server/settings";
 import { getDataDir, getSessionStore } from "@/lib/server/store";
 
-const PROMPT_VERSION = "brief-1/artifact-1";
+const PROMPT_VERSION = "brief-2/artifact-2";
 
 export interface LoadedArtifact {
   outcome: ForgeOutcome;

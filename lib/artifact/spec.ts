@@ -72,7 +72,7 @@ const CSP = [
   "form-action 'none'",
 ].join("; ");
 
-const ELEMENT_RULE = `\n    html, body { margin: 0; background: #14120f; color: #ece6da; font-family: ui-serif, Georgia, serif; }\n    * { box-sizing: border-box; }\n  `;
+const ELEMENT_RULE = `\n    html, body { margin: 0; background: #121117; color: #f7f6f3; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }\n    * { box-sizing: border-box; }\n  `;
 
 /**
  * Prepare a generated document for both the verifier and the sandboxed frame.
@@ -142,14 +142,14 @@ export function fallbackArtifactHtml(brief: InstrumentBrief): string {
       <svg viewBox="0 0 320 120" width="100%" height="120" aria-hidden="true">
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-            <path d="M0,0 L6,3 L0,6 z" fill="#c9a227"></path>
+            <path d="M0,0 L6,3 L0,6 z" fill="#d7b56d"></path>
           </marker>
         </defs>
-        <rect x="8" y="42" width="86" height="36" rx="6" fill="none" stroke="#6f675a"></rect>
-        <text x="51" y="64" text-anchor="middle" fill="#ece6da" font-size="11">parameter</text>
-        <line x1="98" y1="60" x2="204" y2="60" stroke="#c9a227" stroke-width="1.5" marker-end="url(#arrow)"></line>
-        <rect x="210" y="42" width="100" height="36" rx="6" fill="none" stroke="#6f675a"></rect>
-        <text x="260" y="64" text-anchor="middle" fill="#ece6da" font-size="11">behaviour</text>
+        <rect x="8" y="42" width="86" height="36" rx="6" fill="none" stroke="#2e2d33"></rect>
+        <text x="51" y="64" text-anchor="middle" fill="#f7f6f3" font-size="11">parameter</text>
+        <line x1="98" y1="60" x2="204" y2="60" stroke="#d7b56d" stroke-width="1.5" marker-end="url(#arrow)"></line>
+        <rect x="210" y="42" width="100" height="36" rx="6" fill="none" stroke="#2e2d33"></rect>
+        <text x="260" y="64" text-anchor="middle" fill="#f7f6f3" font-size="11">behaviour</text>
       </svg>
     </div>
     <p class="objective">${escape(brief.objective)}</p>
@@ -160,14 +160,14 @@ export function fallbackArtifactHtml(brief: InstrumentBrief): string {
   <style>
     ${ELEMENT_RULE}
     main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
-    .kicker { font: 600 0.65rem/1.4 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: #a89f8f; margin: 0; }
+    .kicker { font: 600 0.65rem/1.4 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: #a8a6b0; margin: 0; }
     h1 { font-size: 1.5rem; margin: 0.4rem 0 0.75rem; }
-    .claim { font-size: 1rem; line-height: 1.6; color: #ece6da; }
-    .diagram { margin: 1.25rem 0; border: 1px solid #3a352c; border-radius: 8px; padding: 0.5rem; background: #191713; }
-    .objective, .question { font-size: 0.9rem; line-height: 1.6; color: #cfc7b8; }
-    .parameters { font-size: 0.85rem; line-height: 1.7; color: #a89f8f; padding-left: 1.1rem; }
-    .note { font-size: 0.8rem; line-height: 1.6; color: #8d8576; border-left: 2px solid #3a352c; padding-left: 0.75rem; }
-    code { font-family: ui-monospace, monospace; color: #ece6da; }
+    .claim { font-size: 1rem; line-height: 1.6; color: #f7f6f3; }
+    .diagram { margin: 1.25rem 0; border: 1px solid #2e2d33; border-radius: 10px; padding: 0.5rem; background: #1f1e23; }
+    .objective, .question { font-size: 0.9rem; line-height: 1.6; color: #a8a6b0; }
+    .parameters { font-size: 0.85rem; line-height: 1.7; color: #85838e; padding-left: 1.1rem; }
+    .note { font-size: 0.8rem; line-height: 1.6; color: #85838e; border-left: 2px solid #2e2d33; padding-left: 0.75rem; }
+    code { font-family: ui-monospace, monospace; color: #d7b56d; }
   </style>
 </body>
 </html>`;

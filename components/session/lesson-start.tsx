@@ -62,7 +62,7 @@ export function LessonStart({
       <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
         {questLabel
           ? "This side quest is untimed and opens no gate. It has the same reading, interactive and checks as a required lesson, and passing adds the node to the record."
-          : "This lesson has a short reading, an interactive you can manipulate, and two or three checks. It is untimed. A missed check brings a repair before the next one, and the node only clears when a check passes."}
+          : "This lesson has a short reading, worked equations, an interactive you can manipulate, and two or three checks. It is untimed. A missed check brings a repair before the next one, and the node clears only when every check holds. A clean first pass raises the challenge on the next node."}
       </p>
 
       {providerReady ? (

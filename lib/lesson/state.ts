@@ -20,11 +20,18 @@ export interface LessonRecord {
 }
 
 export interface LessonSnapshot extends LessonRecord {
+  /** Index of the next unanswered check in the active package. */
   currentIndex: number;
   currentCheck: AssessmentItem | null;
+  /** Every check in the active package has a correct attempt. */
   solved: boolean;
-  /** True when every check in the package has been tried and none passed. */
+  /** True when every check in the package has been tried and at least one missed. */
   needsFreshChecks: boolean;
+  answeredCount: number;
+  correctCount: number;
+  /** Misses inside the active package only. */
+  packageMisses: number;
+  /** Misses across the whole node record, including earlier packages. */
   misses: number;
   lastFeedback: {
     correct: boolean;
@@ -59,18 +66,29 @@ export function readLesson(events: SessionEvent[], nodeId: string): LessonRecord
 
 export function snapshotLesson(record: LessonRecord): LessonSnapshot {
   const checks = record.lesson?.checks ?? [];
-  // A rebuilt package starts its own sequence; earlier attempts stay on record.
-  const active = record.lesson
-    ? record.attempts.filter(
-        (entry) =>
-          entry.attempt.submittedAt !== undefined &&
-          entry.attempt.submittedAt >= record.lesson!.createdAt,
-      )
-    : [];
-  const solved = active.some((entry) => entry.attempt.grading?.status === "correct");
-  const currentIndex = Math.min(active.length, Math.max(0, checks.length - 1));
-  const needsFreshChecks = !solved && checks.length > 0 && active.length >= checks.length;
+  const checkIds = new Set(checks.map((check) => check.item.id));
+  // Only attempts against this package's checks count; a rebuilt package
+  // starts with no answers even though earlier attempts stay on record.
+  const packageStart = record.lesson?.createdAt;
+  const active = record.attempts.filter(
+    (entry) =>
+      entry.attempt.submittedAt !== undefined &&
+      checkIds.has(entry.attempt.itemId) &&
+      (packageStart === undefined || entry.attempt.submittedAt >= packageStart),
+  );
+  const attemptByItem = new Map<string, LessonAttempt>();
+  for (const entry of active) attemptByItem.set(entry.attempt.itemId, entry);
+  const isCorrect = (entry: LessonAttempt | undefined) =>
+    entry?.attempt.grading?.status === "correct";
+
+  const correctCount = checks.filter((check) => isCorrect(attemptByItem.get(check.item.id))).length;
+  const solved = checks.length > 0 && correctCount === checks.length;
+  const nextIndex = checks.findIndex((check) => !attemptByItem.has(check.item.id));
+  const currentIndex = nextIndex === -1 ? checks.length : nextIndex;
+  const needsFreshChecks =
+    !solved && checks.length > 0 && active.length >= checks.length;
   const last = active.at(-1) ?? null;
+  const packageMisses = active.filter((entry) => !isCorrect(entry)).length;
   const misses = record.attempts.filter(
     (entry) => entry.attempt.grading?.status !== "correct",
   ).length;
@@ -79,13 +97,18 @@ export function snapshotLesson(record: LessonRecord): LessonSnapshot {
     ...record,
     currentIndex,
     currentCheck:
-      solved || record.completedAt || needsFreshChecks ? null : (checks[currentIndex]?.item ?? null),
+      solved || record.completedAt || needsFreshChecks
+        ? null
+        : (checks[currentIndex]?.item ?? null),
     solved,
     needsFreshChecks,
+    answeredCount: active.length,
+    correctCount,
+    packageMisses,
     misses,
     lastFeedback: last
       ? {
-          correct: last.attempt.grading?.status === "correct",
+          correct: isCorrect(last),
           rationale: last.attempt.grading?.rationale ?? null,
           explanation: last.check.explanation,
         }

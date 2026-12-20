@@ -48,7 +48,10 @@ function mcq(strandId: string, tier: number) {
 const blueprintProposal = {
   items: [
     mcq("strand_1", 1),
-    mcq("strand_1", 2),
+    {
+      ...mcq("strand_1", 1),
+      prompt: "strand_1 tier 1 second: pick the statement that holds.",
+    },
     {
       strandId: "strand_1",
       capability: "explain",
@@ -82,6 +85,30 @@ const lessonProposal = {
     keyPoints: [
       "Momentum is a running average of past gradients.",
       "A larger coefficient remembers more of the previous direction.",
+    ],
+    equations: [
+      {
+        title: "Velocity update",
+        expression: "v_t = beta * v_{t-1} + lr * grad",
+        steps: [
+          {
+            expression: "v_t = beta * v_{t-1}",
+            note: "Carry a fraction beta of the previous velocity forward.",
+          },
+          {
+            expression: "v_t = beta * v_{t-1} + lr * grad",
+            note: "Add the new gradient step to the carried velocity.",
+          },
+        ],
+        variables: [
+          { symbol: "beta", meaning: "How much of the previous direction survives." },
+          { symbol: "lr", meaning: "Learning rate." },
+        ],
+      },
+    ],
+    keyTerms: [
+      { term: "velocity", meaning: "A running average of past gradients." },
+      { term: "coefficient", meaning: "How much of the old direction is kept." },
     ],
   },
   checks: [
@@ -414,7 +441,7 @@ async function reachDiagnostic(page: Page) {
 
   await page.getByRole("button", { name: "Propose scope" }).click();
   await expect(page.getByText("The update rule")).toBeVisible();
-  await page.getByRole("radio", { name: "10 minutes" }).check();
+  await page.getByRole("radio", { name: "15 minutes" }).check();
   await page.getByRole("button", { name: "Accept scope & start diagnostic" }).click();
   await expect(page.getByRole("heading", { name: "Diagnostic", level: 2 })).toBeVisible();
 }
@@ -423,8 +450,8 @@ test("runs an adaptive diagnostic, captures telemetry and grades written answers
   await reachDiagnostic(page);
 
   await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
-  await expect(page.getByText("strand_1 tier 2: pick the statement that holds.")).toBeVisible();
-  await expect(page.getByRole("timer")).toHaveText("10:00");
+  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText("15:00");
 
   // Answer the first MCQ correctly so the scheduler climbs to the written tier.
   await page.getByRole("radio").first().check();
@@ -436,7 +463,7 @@ test("runs an adaptive diagnostic, captures telemetry and grades written answers
   await page.getByLabel("Answer").fill("The velocity term carries prior steps into the next one; beta damps it.");
   await page.getByRole("button", { name: "Submit answer" }).click();
 
-  await expect(page.getByText("strand_2 tier 2: pick the statement that holds.")).toBeVisible();
+  await expect(page.getByText("strand_2 tier 1: pick the statement that holds.")).toBeVisible();
 
   // Three consecutive skips must disable Skip for the rest of the sitting.
   for (let index = 0; index < 3; index++) {
@@ -505,15 +532,17 @@ test("runs an adaptive diagnostic, captures telemetry and grades written answers
 test("turns a repeated miss into a calibration checkpoint before planning", async ({ page }) => {
   await reachDiagnostic(page);
   await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
-  await expect(page.getByText("strand_1 tier 2: pick the statement that holds.")).toBeVisible();
+  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
 
   // Two independent misses on the same strand and capability.
   await page.getByRole("radio").nth(1).check();
   await page.getByRole("button", { name: "Submit answer" }).click();
-  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
+  await expect(
+    page.getByText("strand_1 tier 1 second: pick the statement that holds."),
+  ).toBeVisible();
   await page.getByRole("radio").nth(2).check();
   await page.getByRole("button", { name: "Submit answer" }).click();
-  await expect(page.getByText("strand_2 tier 2: pick the statement that holds.")).toBeVisible();
+  await expect(page.getByText("strand_2 tier 1: pick the statement that holds.")).toBeVisible();
 
   await page.getByRole("button", { name: "Finish" }).click();
   await page.getByRole("button", { name: "Finish now" }).click();
@@ -553,7 +582,7 @@ test("turns a repeated miss into a calibration checkpoint before planning", asyn
 async function reachLesson(page: Page) {
   await reachDiagnostic(page);
   await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
-  await expect(page.getByText("strand_1 tier 2: pick the statement that holds.")).toBeVisible();
+  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit answer" }).click();
   await expect(
@@ -628,6 +657,10 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("That check passed")).toBeVisible();
+  await expect(page.getByText("With beta 0.9")).toBeVisible();
+  await page.getByLabel("Your answer").fill("9");
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(page.getByText("Every check for this node is right")).toBeVisible();
 
   const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
   const eventsRaw = await readFile(
@@ -639,7 +672,7 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
     .filter(Boolean)
     .map((line) => (JSON.parse(line) as { type: string }).type);
   expect(types.filter((type) => type === "lesson.package").length).toBe(2);
-  expect(types.filter((type) => type === "lesson.check.answered").length).toBe(3);
+  expect(types.filter((type) => type === "lesson.check.answered").length).toBe(4);
   expect(types).toContain("lesson.step.completed");
   expect(types).toContain("evidence.recorded");
 
@@ -657,6 +690,10 @@ async function clearCurrentNode(page: Page) {
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("That check passed")).toBeVisible();
+  await expect(page.getByText("With beta 0.9")).toBeVisible();
+  await page.getByLabel("Your answer").fill("9");
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(page.getByText("Every check for this node is right")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(
     page
@@ -845,6 +882,10 @@ test("runs a timed final review, grades the written answer and passes", async ({
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("That check passed")).toBeVisible();
+  await expect(page.getByText("With beta 0.9")).toBeVisible();
+  await page.getByLabel("Your answer").fill("9");
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(page.getByText("Every check for this node is right")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Side quest cleared: Go deeper")).toBeVisible({ timeout: 20_000 });
 
@@ -981,7 +1022,7 @@ test("reopens only the failed node and returns to learn", async ({ page }) => {
 test("surfaces a skip-triggered review as overdue and returns to the diagnostic", async ({ page }) => {
   await reachDiagnostic(page);
   await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
-  await expect(page.getByText("strand_1 tier 2: pick the statement that holds.")).toBeVisible();
+  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
 
   for (let index = 0; index < 3; index++) {
     await page.getByRole("button", { name: "Skip / not sure" }).click();
@@ -1063,7 +1104,7 @@ test("surfaces a skip-triggered review as overdue and returns to the diagnostic"
 test("never exposes answer keys in the timed page", async ({ page }) => {
   await reachDiagnostic(page);
   await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
-  await expect(page.getByText("strand_1 tier 2: pick the statement that holds.")).toBeVisible();
+  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
 
   const html = await page.content();
   expect(html).not.toContain("correctOptionId");

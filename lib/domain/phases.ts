@@ -51,13 +51,13 @@ export const PHASE_LABELS: Record<SessionPhase, string> = {
 
 export const PHASE_DESCRIPTIONS: Record<SessionPhase, string> = {
   scope: "Agree the goal, strands and depth before the clock starts.",
-  diagnostic: "Timed adaptive placement. No feedback until submission.",
+  diagnostic: "A timed adaptive challenge. It starts accessible, climbs on hits and eases on misses. No feedback until submission.",
   profile: "A working theory of what you can do, with evidence and alternatives.",
   plan: "The smallest path to the agreed goal.",
-  learn: "One reasoning step at a time, with a check before anything builds on it.",
+  learn: "One reasoning step at a time, with a reading, an interactive, and checks that clear the node only when all hold.",
   assumption: "The system states one hypothesis. You confirm, correct or refute it.",
   update: "Revised beliefs and a visible path diff.",
-  final: "Unseen timed review of the critical nodes.",
+  final: "An unseen timed review of the critical nodes and their transfer to a new case.",
   report: "Before and after, remaining uncertainty, optional next steps.",
   explore: "Deeper, broader, applied, or a related goal.",
   complete: "Session closed.",

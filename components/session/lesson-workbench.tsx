@@ -14,6 +14,8 @@ import {
 } from "@/app/sessions/[id]/lesson-actions";
 import type { AttemptAnswer, PathNode } from "@/lib/domain/schemas";
 import type { LessonCheckView, LessonView } from "@/lib/lesson/view";
+import { LessonReadingContent } from "@/components/session/lesson-reading";
+import { MasteryLadder } from "@/components/session/mastery-ladder";
 
 const initialActionState: LessonActionState = { status: "idle" };
 
@@ -36,7 +38,7 @@ export function LessonWorkbench({
   providerReady,
   position,
   requiredTotal,
-  cleared,
+  cleared: clearedNodes,
   questLabel,
 }: {
   sessionId: string;
@@ -52,14 +54,33 @@ export function LessonWorkbench({
   const router = useRouter();
   const [check, setCheck] = useState<LessonCheckView | null>(lesson.check);
   const [feedback, setFeedback] = useState<LessonResult | null>(
-    lesson.lastFeedback ? { ...lesson.lastFeedback, repair: lesson.repair, completedNode: false, needsFreshChecks: false, nextCheck: null } : null,
+    lesson.lastFeedback
+      ? {
+          ...lesson.lastFeedback,
+          repair: lesson.repair,
+          insight: "",
+          completedNode: lesson.solved,
+          needsFreshChecks: lesson.needsFreshChecks,
+          nextCheck: null,
+          answeredCount: lesson.answeredCount,
+          correctCount: lesson.correctCount,
+          packageMisses: lesson.packageMisses,
+          cleanSweep: lesson.solved && lesson.packageMisses === 0,
+          checkTotal: lesson.checkTotal,
+          checkNumber: lesson.checkNumber,
+        }
+      : null,
   );
   const [exhausted, setExhausted] = useState(lesson.needsFreshChecks);
+  const [solved, setSolved] = useState(lesson.solved || lesson.completed);
+  const [answeredCount, setAnsweredCount] = useState(lesson.answeredCount);
+  const [correctCount, setCorrectCount] = useState(lesson.correctCount);
+  const [packageMisses, setPackageMisses] = useState(lesson.packageMisses);
+  const [checkNumber, setCheckNumber] = useState(Math.min(lesson.checkNumber, lesson.checkTotal));
   const [selected, setSelected] = useState("");
   const [numeric, setNumeric] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [localIndex, setLocalIndex] = useState(lesson.checkNumber);
   const startedAt = useRef(Date.now());
 
   useEffect(() => {
@@ -69,7 +90,6 @@ export function LessonWorkbench({
     setError(null);
   }, [check?.id]);
 
-  const solved = lesson.solved || feedback?.correct === true;
   const canSubmit =
     check !== null &&
     (check.type === "mcq" ? selected !== "" : numeric.trim() !== "" && Number.isFinite(Number(numeric)));
@@ -97,14 +117,19 @@ export function LessonWorkbench({
         setError("The check could not be recorded.");
         return;
       }
-      setFeedback(state.result);
-      setCheck(state.result.nextCheck);
-      setExhausted(state.result.needsFreshChecks);
-      if (!state.result.correct && !state.result.needsFreshChecks) {
-        setLocalIndex((index) => Math.min(index + 1, lesson.checkTotal));
-      }
+      const result = state.result;
+      setFeedback(result);
+      setCheck(result.nextCheck);
+      setExhausted(result.needsFreshChecks);
+      setSolved(result.completedNode);
+      setAnsweredCount(result.answeredCount);
+      setCorrectCount(result.correctCount);
+      setPackageMisses(result.packageMisses);
+      setCheckNumber(Math.min(result.checkNumber, result.checkTotal));
     });
   }
+
+  const progressPercent = Math.round((clearedNodes / Math.max(requiredTotal, 1)) * 100);
 
   return (
     <div className="space-y-6">
@@ -115,39 +140,56 @@ export function LessonWorkbench({
             <h2 className="serif-title mt-1.5 text-2xl">{node.label}</h2>
           </div>
           <span className="mono-label text-ink-faint tabular-nums">
-            {questLabel ? `Side quest · ${questLabel}` : `${cleared} of ${requiredTotal} required cleared`}
+            {questLabel ? `Side quest · ${questLabel}` : `${clearedNodes} of ${requiredTotal} required cleared`}
           </span>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
-          <span>{String(position).padStart(2, "0")}</span>
-          <span>Tier {node.targetTier}</span>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
+          <span>Challenge {String(position).padStart(2, "0")}</span>
+          <span className="inline-flex items-center gap-1.5 text-accent">
+            Entry tier {lesson.challenge?.tier ?? node.targetTier}
+          </span>
           <span className={node.kind === "verify" ? "text-warning" : "text-accent"}>
             {node.kind === "verify" ? "Verify" : "Critical"}
           </span>
-          <span>Untimed</span>
+          <span>Untimed · all checks must hold</span>
         </div>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">{node.reason}</p>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">{node.reason}</p>
+          <MasteryLadder
+            tier={lesson.challenge?.tier ?? node.targetTier}
+            target={lesson.challenge?.baseTier ?? node.targetTier}
+          />
+        </div>
+        {lesson.challenge?.reason ? (
+          <p className="mt-3 max-w-2xl rounded-md border border-accent/25 bg-accent/5 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+            <span className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-accent">
+              Adaptive
+            </span>{" "}
+            {lesson.challenge.reason}
+          </p>
+        ) : null}
+
+        {!questLabel ? (
+          <div className="mt-4 max-w-md">
+            <div className="flex items-baseline justify-between text-[0.6875rem] text-ink-faint">
+              <span>Path progress</span>
+              <span className="font-mono tabular-nums">{progressPercent}%</span>
+            </div>
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-border/60">
+              <div
+                className="h-full rounded bg-accent/70 transition-[width] duration-500"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section className="quiet-panel p-6">
         <p className="mono-label">Reading</p>
         <h3 className="serif-title mt-1.5 text-xl">{lesson.reading.title}</h3>
-        <div className="mt-3 max-w-2xl space-y-3 text-[0.9375rem] leading-relaxed text-ink-muted">
-          {lesson.reading.paragraphs.map((paragraph, index) => (
-            <p key={index}>{paragraph}</p>
-          ))}
-        </div>
-        {lesson.reading.keyPoints.length > 0 ? (
-          <ul className="mt-4 max-w-2xl space-y-1.5 border-t border-border pt-4 text-sm leading-relaxed text-ink-muted">
-            {lesson.reading.keyPoints.map((point, index) => (
-              <li key={index} className="flex gap-2">
-                <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <LessonReadingContent reading={lesson.reading} />
       </section>
 
       <section className="quiet-panel p-6">
@@ -204,39 +246,44 @@ export function LessonWorkbench({
           <div>
             <p className="mono-label">Check</p>
             <h3 className="serif-title mt-1.5 text-xl">
-              {solved ? "Cleared" : exhausted ? "Repair" : "Answer to finish this node"}
+              {solved ? "Cleared" : exhausted ? "Repair" : "Checks for this node"}
             </h3>
           </div>
-          {!solved && !exhausted ? (
-            <span className="mono-label text-ink-faint tabular-nums">
-              {localIndex} of {lesson.checkTotal}
-            </span>
+          {!solved ? (
+            <div className="text-right">
+              <span className="mono-label text-ink-faint tabular-nums">
+                {answeredCount} of {lesson.checkTotal} answered · {correctCount} right
+              </span>
+              <div className="mt-1.5 flex justify-end gap-1" aria-hidden="true">
+                {Array.from({ length: lesson.checkTotal }, (_, index) => (
+                  <span
+                    key={index}
+                    className={`h-1.5 w-5 rounded-sm ${
+                      index < answeredCount ? "bg-accent/75" : "bg-border"
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
           ) : null}
         </div>
 
-        {feedback && !feedback.correct ? (
-          <div className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-4">
-            <p className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-warning">
-              Not yet
-            </p>
-            {feedback.rationale ? (
-              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{feedback.rationale}</p>
-            ) : null}
-            <p className="mt-2 text-sm leading-relaxed text-ink">{feedback.explanation}</p>
-            <p className="mt-3 border-t border-warning/30 pt-3 text-sm leading-relaxed text-ink-muted">
-              {feedback.repair}
-            </p>
-          </div>
-        ) : null}
-
-        {feedback?.correct ? (
+        {solved ? (
           <div className="mt-4">
-            <p className="text-sm leading-relaxed text-success">
-              That check passed at tier {node.targetTier}. This node is cleared.
-            </p>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
-              {feedback.explanation}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm leading-relaxed text-success">
+                Every check for this node is right — this node is cleared.
+              </p>
+              <span className="inline-flex items-center rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-success">
+                {packageMisses === 0 ? "Clean sweep" : "Cleared after repair"}
+              </span>
+            </div>
+            {feedback?.explanation ? (
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
+                {feedback.explanation}
+              </p>
+            ) : null}
+            {feedback?.insight ? <InsightNote insight={feedback.insight} /> : null}
             <button
               type="button"
               onClick={() => startTransition(() => router.refresh())}
@@ -246,87 +293,149 @@ export function LessonWorkbench({
               Continue
             </button>
           </div>
-        ) : exhausted && !check ? (
-          <div className="mt-4">
-            <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
-              Every check in this lesson has been tried. A fresh set tests the same idea in new
-              cases; the node stays open until one passes.
-            </p>
-            <FreshLessonForm sessionId={sessionId} nodeId={node.id} />
-          </div>
-        ) : check ? (
-          <form
-            className="mt-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit();
-            }}
-          >
-            <p className="max-w-2xl text-[0.9375rem] leading-relaxed text-ink">{check.prompt}</p>
-
-            {check.type === "mcq" ? (
-              <fieldset className="mt-4 space-y-2">
-                <legend className="sr-only">Options</legend>
-                {check.options.map((option) => (
-                  <label
-                    key={option.id}
-                    className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 text-sm leading-relaxed transition-colors ${
-                      selected === option.id
-                        ? "border-accent/60 bg-accent/10 text-ink"
-                        : "border-border bg-background/40 text-ink-muted hover:border-accent/40"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="option"
-                      value={option.id}
-                      checked={selected === option.id}
-                      onChange={() => setSelected(option.id)}
-                      className="mt-1 accent-accent"
-                    />
-                    <span>{option.label}</span>
-                  </label>
-                ))}
-              </fieldset>
-            ) : (
-              <div className="mt-4 flex max-w-xs items-center gap-2">
-                <label htmlFor="lesson-numeric" className="sr-only">
-                  Your answer
-                </label>
-                <input
-                  id="lesson-numeric"
-                  type="text"
-                  inputMode="decimal"
-                  value={numeric}
-                  onChange={(event) => setNumeric(event.target.value)}
-                  className="field field-mono mt-0 max-w-xs"
-                  placeholder="Number"
-                  autoComplete="off"
-                />
-              </div>
-            )}
-
-            {error ? (
-              <p className="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-                {error}
-              </p>
+        ) : (
+          <>
+            {feedback ? (
+              feedback.correct ? (
+                <div className="mt-4 rounded-md border border-success/40 bg-success/10 p-4">
+                  <p className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-success">
+                    That check passed
+                  </p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink">
+                    {correctCount} of {lesson.checkTotal} checks are right. Keep going — the node
+                    clears only when every check holds.
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                    {feedback.explanation}
+                  </p>
+                  {feedback.insight ? <InsightNote insight={feedback.insight} /> : null}
+                </div>
+              ) : (
+                <div className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-4">
+                  <p className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-warning">
+                    Not yet
+                  </p>
+                  {feedback.rationale ? (
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                      {feedback.rationale}
+                    </p>
+                  ) : null}
+                  <p className="mt-2 text-sm leading-relaxed text-ink">{feedback.explanation}</p>
+                  {feedback.insight ? <InsightNote insight={feedback.insight} /> : null}
+                  <p className="mt-3 border-t border-warning/30 pt-3 text-sm leading-relaxed text-ink-muted">
+                    {feedback.repair}
+                  </p>
+                </div>
+              )
             ) : null}
 
-            <button
-              type="submit"
-              disabled={!canSubmit || pending}
-              className="mt-4 btn btn-plein"
-            >
-              {pending ? "Checking…" : "Submit check"}
-            </button>
-          </form>
-        ) : (
-          <p className="mt-3 text-sm leading-relaxed text-ink-muted">
-            This lesson has no open check. Reload to pick up the latest state.
-          </p>
+            {check ? (
+              <form
+                className="mt-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  submit();
+                }}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-accent">
+                    Check {Math.min(checkNumber, lesson.checkTotal)} of {lesson.checkTotal}
+                  </span>
+                  <span className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
+                    Tier {check.tier} · {check.capability}
+                  </span>
+                </div>
+                <p className="mt-2 max-w-2xl text-[0.9375rem] leading-relaxed text-ink">
+                  {check.prompt}
+                </p>
+
+                {check.type === "mcq" ? (
+                  <fieldset className="mt-4 space-y-2">
+                    <legend className="sr-only">Options</legend>
+                    {check.options.map((option) => (
+                      <label
+                        key={option.id}
+                        className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 text-sm leading-relaxed transition-colors ${
+                          selected === option.id
+                            ? "border-accent/60 bg-accent/10 text-ink"
+                            : "border-border bg-background/40 text-ink-muted hover:border-accent/40"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="option"
+                          value={option.id}
+                          checked={selected === option.id}
+                          onChange={() => setSelected(option.id)}
+                          className="mt-1 accent-accent"
+                        />
+                        <span>{option.label}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : (
+                  <div className="mt-4 flex max-w-xs items-center gap-2">
+                    <label htmlFor="lesson-numeric" className="sr-only">
+                      Your answer
+                    </label>
+                    <input
+                      id="lesson-numeric"
+                      type="text"
+                      inputMode="decimal"
+                      value={numeric}
+                      onChange={(event) => setNumeric(event.target.value)}
+                      className="field field-mono mt-0 max-w-xs"
+                      placeholder="Number"
+                      autoComplete="off"
+                    />
+                  </div>
+                )}
+
+                {error ? (
+                  <p className="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+                    {error}
+                  </p>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={!canSubmit || pending}
+                  className="mt-4 btn btn-plein"
+                >
+                  {pending ? "Checking…" : "Submit check"}
+                </button>
+              </form>
+            ) : null}
+
+            {exhausted && !check ? (
+              <div className="mt-4 border-t border-border pt-4">
+                <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+                  Every check in this lesson has been tried. A miss does not erase the evidence; it
+                  shows which idea needs another angle. A fresh set tests the same idea in new
+                  cases, and the node stays open until every check in the new set passes.
+                </p>
+                <FreshLessonForm sessionId={sessionId} nodeId={node.id} />
+              </div>
+            ) : !check ? (
+              <p className="mt-3 text-sm leading-relaxed text-ink-muted">
+                This lesson has no open check. Reload to pick up the latest state.
+              </p>
+            ) : null}
+          </>
         )}
       </section>
     </div>
+  );
+}
+
+function InsightNote({ insight }: { insight: string }) {
+  return (
+    <p className="mt-3 rounded-md border border-border bg-background/50 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+      <span className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-accent">
+        Insight
+      </span>{" "}
+      {insight}
+    </p>
   );
 }
 
@@ -377,11 +486,7 @@ function FreshLessonForm({ sessionId, nodeId }: { sessionId: string; nodeId: str
 function ForgeButton() {
   const { pending } = useFormStatus();
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="btn btn-creux"
-    >
+    <button type="submit" disabled={pending} className="btn btn-creux">
       {pending ? "Building and verifying…" : "Build the interactive"}
     </button>
   );
@@ -390,11 +495,7 @@ function ForgeButton() {
 function FreshButton() {
   const { pending } = useFormStatus();
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="btn btn-plein"
-    >
+    <button type="submit" disabled={pending} className="btn btn-plein">
       {pending ? "Writing fresh checks…" : "Build a fresh set"}
     </button>
   );

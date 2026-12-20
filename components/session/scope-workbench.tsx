@@ -28,7 +28,9 @@ export function ScopeWorkbench({
   const [goal, setGoal] = useState(draft?.goal ?? "");
   const [depth, setDepth] = useState(draft?.depth ?? "");
   const [answer, setAnswer] = useState(draft?.clarification?.answer ?? "");
-  const [minutes, setMinutes] = useState(String(draft?.diagnosticBudgetSeconds ? draft.diagnosticBudgetSeconds / 60 : 15));
+  const [minutes, setMinutes] = useState(
+    String(draft?.diagnosticBudgetSeconds ? draft.diagnosticBudgetSeconds / 60 : 20),
+  );
 
   if (!draft) {
     return (
@@ -185,7 +187,7 @@ export function ScopeWorkbench({
         <fieldset className="mt-5">
           <legend className="mono-label">Diagnostic length</legend>
           <div className="mt-2 flex flex-wrap gap-2">
-            {[10, 15, 20].map((value) => (
+            {[15, 20, 30].map((value) => (
               <label
                 key={value}
                 className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs text-ink-muted has-checked:border-accent/60 has-checked:text-ink"
@@ -198,13 +200,14 @@ export function ScopeWorkbench({
                   onChange={() => setMinutes(String(value))}
                   className="accent-[var(--accent)]"
                 />
-                {value === 15 ? "15 minutes (default)" : `${value} minutes`}
+                {value === 20 ? "20 minutes (default)" : `${value} minutes`}
               </label>
             ))}
           </div>
           <p className="mt-2 text-xs leading-relaxed text-ink-faint">
-            Timed and adaptive, with no feedback until submission. Written answers are capped at 300
-            words. Practice and later reviews are untimed.
+            Timed and adaptive, starting easy and climbing with each hit. At most 2 written and 3
+            numeric items are served, so writing and calculations get real time. Written answers are
+            capped at 300 words. Practice and later reviews are untimed.
           </p>
         </fieldset>
 

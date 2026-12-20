@@ -415,10 +415,17 @@ function PlanForm({ sessionId }: { sessionId: string }) {
 
   return (
     <>
-      <form action={action} className="mt-5 border-t border-border pt-4">
-        <input type="hidden" name="sessionId" value={sessionId} />
-        <PlanButton />
-      </form>
+      <div className="mt-5 border-t border-border pt-4">
+        <p className="mono-label">Next</p>
+        <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-muted">
+          Turn this working theory into the smallest route to your goal. Every node will say why
+          it is there.
+        </p>
+        <form action={action} className="mt-3">
+          <input type="hidden" name="sessionId" value={sessionId} />
+          <PlanButton />
+        </form>
+      </div>
 
       {state.status === "error" ? (
         <p className="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">

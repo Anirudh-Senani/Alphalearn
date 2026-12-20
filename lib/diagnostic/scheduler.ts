@@ -20,7 +20,11 @@ export interface DiagnosticState {
 
 export const MAX_CONSECUTIVE_SKIPS = 3;
 export const MAX_TIER = 5;
-export const START_TIER = 2;
+/** The sitting opens at the accessible tier and climbs from there. */
+export const START_TIER = 1;
+/** Ration the slower item types so the clock is not eaten by a few long answers. */
+export const MAX_WRITTEN_ITEMS = 2;
+export const MAX_NUMERIC_ITEMS = 3;
 const CORRECT_SCORE = 0.8;
 
 export type Selection =
@@ -77,12 +81,21 @@ export function selectNextItem(
   const unserved = items.filter((item) => !served.has(item.id));
   if (unserved.length === 0) return { kind: "done", reason: "exhausted" };
 
+  const servedTypes = countsByType(items, state.servedItemIds);
+  // Slower item types are capped per sitting; remaining time is saved for breadth.
+  const eligible = unserved.filter((item) => {
+    if (item.type === "written") return servedTypes.written < MAX_WRITTEN_ITEMS;
+    if (item.type === "numeric") return servedTypes.numeric < MAX_NUMERIC_ITEMS;
+    return true;
+  });
+  if (eligible.length === 0) return { kind: "done", reason: "exhausted" };
+
   const fits = (item: AssessmentItem) =>
     (item.expectedSeconds ?? 75) + 10 <= Math.max(options.remainingSeconds, 0);
-  let pool = unserved.filter(fits);
+  let pool = eligible.filter(fits);
   if (pool.length === 0) {
     // Time is short: offer anything that can plausibly be attempted.
-    pool = unserved.filter((item) => (item.expectedSeconds ?? 75) <= options.remainingSeconds);
+    pool = eligible.filter((item) => (item.expectedSeconds ?? 75) <= options.remainingSeconds);
     if (pool.length === 0) return { kind: "done", reason: "time" };
   }
 
@@ -96,13 +109,34 @@ export function selectNextItem(
   }
 
   const targetTier = tierFor(targetStrand, state.results);
+  // On equal distance, climb on a hit and ease down after a miss so a duplicate
+  // lower-tier item never blocks the upward ramp.
+  const direction: "up" | "down" =
+    last && targetTier > last.tier ? "up" : "down";
 
   const own = pool.filter(
     (item) => item.strandId === targetStrand && Math.abs(item.tier - targetTier) <= 1,
   );
-  const chosen = nearestTier(own, targetTier) ?? nearestTier(pool, targetTier);
+  const chosen =
+    nearestTier(own, targetTier, direction) ?? nearestTier(pool, targetTier, direction);
   if (!chosen) return { kind: "done", reason: "exhausted" };
   return { kind: "item", item: chosen };
+}
+
+/** How many served items of each slow type have already been drawn from the bank. */
+function countsByType(
+  items: AssessmentItem[],
+  servedIds: string[],
+): { written: number; numeric: number } {
+  const served = new Set(servedIds);
+  let written = 0;
+  let numeric = 0;
+  for (const item of items) {
+    if (!served.has(item.id)) continue;
+    if (item.type === "written") written += 1;
+    else if (item.type === "numeric") numeric += 1;
+  }
+  return { written, numeric };
 }
 
 /** Strands ordered by fewest served items, then by first appearance in the bank. */
@@ -128,11 +162,15 @@ export function tierFor(strandId: string, results: DiagnosticResult[]): number {
   return Math.max(1, last.tier - 1);
 }
 
-function nearestTier(pool: AssessmentItem[], tier: number): AssessmentItem | undefined {
+function nearestTier(
+  pool: AssessmentItem[],
+  tier: number,
+  direction: "up" | "down",
+): AssessmentItem | undefined {
   if (pool.length === 0) return undefined;
   return [...pool].sort((a, b) => {
     const distance = Math.abs(a.tier - tier) - Math.abs(b.tier - tier);
     if (distance !== 0) return distance;
-    return a.tier - b.tier;
+    return direction === "up" ? b.tier - a.tier : a.tier - b.tier;
   })[0];
 }

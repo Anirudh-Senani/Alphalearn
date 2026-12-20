@@ -27,7 +27,7 @@ describe("scope proposal", () => {
     const scope = scopeFromProposal(accepted);
     expect(scope.strands.map((strand) => strand.id)).toEqual(["strand_1", "strand_2", "strand_3"]);
     expect(scope.goal).toContain("be able to");
-    expect(scope.diagnosticBudgetSeconds).toBe(900);
+    expect(scope.diagnosticBudgetSeconds).toBe(1200);
     expect(scope.clarification?.question).toContain("NumPy");
     expect(scope.clarification?.answer).toBeUndefined();
   });
@@ -41,7 +41,7 @@ describe("scope proposal", () => {
   });
 
   it("honours an explicit diagnostic budget", () => {
-    expect(scopeFromProposal(accepted, { diagnosticBudgetSeconds: 1200 }).diagnosticBudgetSeconds).toBe(1200);
+    expect(scopeFromProposal(accepted, { diagnosticBudgetSeconds: 1800 }).diagnosticBudgetSeconds).toBe(1800);
   });
 
   it("keeps refusals explicit and empty", () => {

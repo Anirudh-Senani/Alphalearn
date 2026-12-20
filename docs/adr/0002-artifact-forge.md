@@ -22,7 +22,10 @@ The pipeline is:
 
 1. The planner writes an instrument brief: objective, causal relationship, parameters,
    controls, prediction moment, misconception, success criteria and style constraints.
-2. A builder writes one self-contained HTML document using inline CSS/JS and Canvas or SVG.
+2. A builder writes one self-contained HTML document using inline CSS/JS and Canvas or SVG,
+   following the workbench structure in `skills/interactive-artifact/SKILL.md` (header, stage
+   and controls, live readout tiles, prediction card, worked relation, what-to-notice, state
+   strip) with the host's warm-dark tokens and no external dependencies.
    It exposes a deterministic harness API: `reset(seed)`, `setParam(name, value)`, `step()`,
    `getState()`, and emits validated interaction events.
 3. The artifact runs in an opaque-origin iframe with `sandbox="allow-scripts"` and a

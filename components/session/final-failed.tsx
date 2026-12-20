@@ -71,10 +71,17 @@ export function FinalFailed({
         ))}
       </ul>
 
-      <form action={action} className="mt-5">
-        <input type="hidden" name="sessionId" value={sessionId} />
-        <ReturnButton />
-      </form>
+      <div className="mt-5 border-t border-border pt-4">
+        <p className="mono-label">Next</p>
+        <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
+          The reopened nodes wait in the learn step with a fresh lesson and checks. Clear them,
+          then the final review runs again on the new evidence.
+        </p>
+        <form action={action} className="mt-3">
+          <input type="hidden" name="sessionId" value={sessionId} />
+          <ReturnButton />
+        </form>
+      </div>
 
       {state.status === "error" ? (
         <p className="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">

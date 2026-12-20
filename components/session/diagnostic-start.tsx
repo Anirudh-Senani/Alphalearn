@@ -29,9 +29,9 @@ export function DiagnosticStart({
       <p className="mono-label">Phase</p>
       <h2 className="serif-title mt-1.5 text-2xl">Diagnostic</h2>
       <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
-        A timed adaptive test. It starts easy, climbs when you answer well and drops a tier when you
-        miss. Questions come from every strand; there is no fixed count and no feedback until the
-        end.
+        A timed adaptive challenge. It opens at tier 1, climbs a tier each time you hold an idea and
+        eases back after a miss. Questions come from every strand; there is no fixed count and no
+        feedback until the end.
       </p>
 
       <dl className="mt-5 grid max-w-md grid-cols-2 gap-3 text-xs">
@@ -40,8 +40,8 @@ export function DiagnosticStart({
           <dd className="mt-1 text-ink-muted">{minutes} minutes, one sitting</dd>
         </div>
         <div>
-          <dt className="mono-label">Written answers</dt>
-          <dd className="mt-1 text-ink-muted">Up to 300 words</dd>
+          <dt className="mono-label">Long answers</dt>
+          <dd className="mt-1 text-ink-muted">2 written (300 words max), 3 numeric</dd>
         </div>
         <div>
           <dt className="mono-label">Skip</dt>

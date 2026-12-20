@@ -8,6 +8,7 @@ import {
 import {
   canSkip,
   initialDiagnosticState,
+  MAX_CONSECUTIVE_SKIPS,
   selectNextItem,
   type DiagnosticState,
   type Selection,
@@ -165,7 +166,7 @@ export function stateFromAttempts(
         },
       ],
       consecutiveSkips,
-      skipsDisabled: state.skipsDisabled || consecutiveSkips >= 3,
+      skipsDisabled: state.skipsDisabled || consecutiveSkips >= MAX_CONSECUTIVE_SKIPS,
     };
   }
   return state;

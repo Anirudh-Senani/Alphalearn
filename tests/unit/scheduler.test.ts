@@ -5,6 +5,8 @@ import {
   canSkip,
   initialDiagnosticState,
   MAX_CONSECUTIVE_SKIPS,
+  MAX_NUMERIC_ITEMS,
+  MAX_WRITTEN_ITEMS,
   recordResult,
   recordSkip,
   selectNextItem,
@@ -12,10 +14,14 @@ import {
   type DiagnosticState,
 } from "@/lib/diagnostic/scheduler";
 
-function item(strandId: string, tier: number, options: { seconds?: number; type?: "mcq" | "written" } = {}): AssessmentItem {
+function item(
+  strandId: string,
+  tier: number,
+  options: { seconds?: number; type?: "mcq" | "written" | "numeric"; id?: string } = {},
+): AssessmentItem {
   const base = {
     version: 1 as const,
-    id: `itm_${strandId}_${tier}_${options.type ?? "mcq"}_${options.seconds ?? 75}`,
+    id: options.id ?? `itm_${strandId}_${tier}_${options.type ?? "mcq"}_${options.seconds ?? 75}`,
     conceptIds: ["cpt_topic"],
     strandId,
     capability: "compute" as const,
@@ -29,6 +35,14 @@ function item(strandId: string, tier: number, options: { seconds?: number; type?
       type: "written",
       rubric: ["Names the update term.", "Explains the consequence."],
       wordLimit: 300,
+    });
+  }
+  if (options.type === "numeric") {
+    return AssessmentItemSchema.parse({
+      ...base,
+      type: "numeric",
+      numericAnswer: 2,
+      tolerance: 0.01,
     });
   }
   return AssessmentItemSchema.parse({
@@ -62,7 +76,7 @@ describe("initial selection", () => {
     expect(selection.kind).toBe("item");
     if (selection.kind === "item") {
       expect(selection.item.strandId).toBe("a");
-      expect(selection.item.tier).toBe(2);
+      expect(selection.item.tier).toBe(1);
     }
   });
 
@@ -82,6 +96,14 @@ describe("adaptive climb", () => {
 
     const selection = selectNextItem(state, bank, remaining);
     expect(selection.kind === "item" && selection.item.id).toBe("itm_a_3_mcq_75");
+  });
+
+  it("prefers the higher tier on an equal-distance tie after a hit", () => {
+    const bank = [item("a", 1, { id: "itm_lowcopy" }), item("a", 3, { id: "itm_high" })];
+    let state = initialDiagnosticState();
+    state = recordResult(state, { itemId: "itm_served", strandId: "a", tier: 1, score: 1 });
+    const selection = selectNextItem(state, bank, remaining);
+    expect(selection.kind === "item" && selection.item.id).toBe("itm_high");
   });
 
   it("lowers the tier after a miss", () => {
@@ -127,7 +149,7 @@ describe("adaptive climb", () => {
     ];
     expect(tierFor("a", results)).toBe(4);
     expect(tierFor("b", results)).toBe(1);
-    expect(tierFor("c", results)).toBe(2);
+    expect(tierFor("c", results)).toBe(1);
   });
 
   it("never climbs above the maximum tier", () => {
@@ -178,5 +200,42 @@ describe("skip limits", () => {
     state = answered(state, bank, "itm_a_3_mcq_75", 1);
     expect(state.consecutiveSkips).toBe(0);
     expect(state.skipsDisabled).toBe(true);
+  });
+});
+
+
+describe("item type caps", () => {
+  it("ration written items per sitting even when a matching tier is unserved", () => {
+    const written = Array.from({ length: MAX_WRITTEN_ITEMS + 1 }, (_, index) =>
+      item("a", 1, { type: "written", id: `itm_w${index}` }),
+    );
+    const bank = [...written, item("a", 1, { type: "mcq", id: "itm_m1" })];
+    let state = initialDiagnosticState();
+    for (const entry of written.slice(0, MAX_WRITTEN_ITEMS)) {
+      state = recordResult(state, {
+        itemId: entry.id,
+        strandId: "a",
+        tier: 1,
+        score: 0,
+      });
+    }
+    const selection = selectNextItem(state, bank, remaining);
+    expect(selection.kind === "item" && selection.item.id).toBe("itm_m1");
+  });
+
+  it("rations numeric items and ends when only capped types remain", () => {
+    const numeric = Array.from({ length: MAX_NUMERIC_ITEMS }, (_, index) =>
+      item("a", 1, { type: "numeric", id: `itm_n${index}` }),
+    );
+    const bank = [...numeric, item("a", 1, { type: "mcq", id: "itm_m1" })];
+    let state = initialDiagnosticState();
+    for (const entry of numeric) {
+      state = recordResult(state, { itemId: entry.id, strandId: "a", tier: 1, score: 0 });
+    }
+    const selection = selectNextItem(state, bank, remaining);
+    expect(selection.kind === "item" && selection.item.id).toBe("itm_m1");
+
+    const served = selectNextItem(state, numeric, remaining);
+    expect(served).toEqual({ kind: "done", reason: "exhausted" });
   });
 });

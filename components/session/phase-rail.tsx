@@ -15,23 +15,31 @@ export function PhaseRail({ phase }: { phase: SessionPhase }) {
               ? "current"
               : "ahead";
         return (
-          <li key={item} className="flex items-center gap-1.5">
+          <li key={item} className="flex items-center gap-1">
             <span
+              data-state={state}
               aria-current={state === "current" ? "step" : undefined}
-              className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] transition-colors duration-200 ${
-                state === "current"
-                  ? "border border-accent/30 bg-accent/10 text-accent"
-                  : state === "done"
-                    ? "text-ink-muted"
-                    : "text-ink-faint/70"
-              }`}
+              className="phase-rail-step"
             >
+              <span
+                aria-hidden
+                className={`h-1 w-1 rounded-full ${
+                  state === "current"
+                    ? "bg-accent"
+                    : state === "done"
+                      ? "bg-ink-muted/60"
+                      : "bg-border"
+                }`}
+              />
               {PHASE_LABELS[item]}
             </span>
             {index < PHASE_ORDER.length - 1 ? (
-              <span aria-hidden className="text-[0.625rem] text-ink-faint/50">
-                ·
-              </span>
+              <span
+                aria-hidden
+                className={`h-px w-2.5 ${
+                  state === "done" ? "bg-accent/35" : "bg-border"
+                }`}
+              />
             ) : null}
           </li>
         );

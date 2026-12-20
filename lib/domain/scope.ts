@@ -126,7 +126,7 @@ export function scopeFromProposal(
   options: ScopeFromProposalOptions = {},
 ): Scope {
   const accepted = proposal.verdict === "accepted";
-  const budget = options.diagnosticBudgetSeconds ?? 900;
+  const budget = options.diagnosticBudgetSeconds ?? 1200;
 
   if (accepted && proposal.strands.length === 0) {
     throw new Error("An accepted scope needs at least one strand.");
