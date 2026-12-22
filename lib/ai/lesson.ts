@@ -58,10 +58,12 @@ const CheckProposalSchema = z.discriminatedUnion("type", [
 const EquationProposalSchema = z.object({
   title: z.string().trim().min(1).max(160),
   expression: z.string().trim().min(1).max(300),
+  latex: z.string().trim().min(1).max(900),
   steps: z
     .array(
       z.object({
         expression: z.string().trim().min(1).max(300),
+        latex: z.string().trim().min(1).max(600),
         note: z.string().trim().min(1).max(400),
       }),
     )
@@ -71,6 +73,7 @@ const EquationProposalSchema = z.object({
     .array(
       z.object({
         symbol: z.string().trim().min(1).max(40),
+        latex: z.string().trim().min(1).max(160).optional(),
         meaning: z.string().trim().min(1).max(200),
       }),
     )
@@ -124,15 +127,18 @@ export function normalizeLessonProposalInput(raw: unknown): unknown {
             typeof equation.expression === "string"
               ? equation.expression.trim()
               : equation.expression,
+          latex: optionalTextValue(equation.latex),
           steps: objectList(equation.steps, (step) => ({
             ...step,
             expression:
               typeof step.expression === "string" ? step.expression.trim() : step.expression,
+            latex: optionalTextValue(step.latex),
             note: typeof step.note === "string" ? step.note.trim() : step.note,
           })),
           variables: objectList(equation.variables, (variable) => ({
             ...variable,
             symbol: typeof variable.symbol === "string" ? variable.symbol.trim() : variable.symbol,
+            latex: optionalTextValue(variable.latex),
             meaning:
               typeof variable.meaning === "string" ? variable.meaning.trim() : variable.meaning,
           })),
@@ -175,8 +181,14 @@ export function lessonMessages({
         "- 2 to 4 short paragraphs, one idea each. No preamble, no motivational filler.",
         "- Explain the mechanism and connect it to the goal; do not just name the idea.",
         "- Key points: 2 to 4 single-sentence takeaways.",
-        "- equations: always include 1 or 2 worked equations that anchor the idea. Each has a short title, the main expression, 2 to 5 numbered steps (each an expression plus a one-sentence note explaining the move), and 1 to 6 variables (symbol plus meaning). Use plain text or Unicode symbols (×, ÷, Δ, β, θ, subscripts with _, superscripts with ^). Never use LaTeX, HTML or Markdown in expressions.",
-        "- keyTerms: 2 to 5 important terms from the reading, each with a short plain-language meaning. Use these exact terms in the paragraphs so the app can highlight them.",
+        "",
+        "Math and highlighting:",
+        "- Write every mathematical expression in LaTeX. In paragraphs, keyPoints, step notes and check prompts/explanations, wrap inline math in $...$, for example $\\hat{y} = wx + b$ or $\\frac{\\partial L}{\\partial w}$.",
+        "- Never use LaTeX delimiters like \\( \\) or \\[ \\], never use HTML or Markdown, and never put math inside backticks.",
+        "- Mark important terms in paragraphs and keyPoints with backticks, for example `gradient descent` or `learning rate`. Backtick only the terms you listed in keyTerms, and do not repeat the same term in backticks twice in one paragraph.",
+        "- equations: always include 1 or 2 worked equations that anchor the idea. Each has a short title, expression (a plain-text fallback), latex (the same relation as LaTeX without surrounding $ delimiters), 2 to 5 numbered steps (each with expression, latex and a one-sentence note explaining the move), and 1 to 6 variables (symbol, optional latex, meaning).",
+        "- Keep LaTeX simple enough for KaTeX: \\frac, \\sqrt, \\sum, \\partial, \\alpha, \\beta, \\theta, \\operatorname{softmax}, subscripts and superscripts. Do not define macros or use \\href, \\includegraphics or \\class.",
+        "- keyTerms: 2 to 5 important terms from the reading, each with a short plain-language meaning. Use these exact terms in backticks in the paragraphs.",
         "- Highlight the variables inside the notes and explanations by naming them explicitly; do not leave a symbol undefined.",
         "",
         "Checks:",

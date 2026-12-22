@@ -72,13 +72,22 @@ function proposal(): LessonProposal {
         {
           title: "Velocity update",
           expression: "v_t = beta * v_{t-1} + lr * grad",
+          latex: "v_t = \\beta v_{t-1} + \\eta \\nabla L",
           steps: [
-            { expression: "v_t = beta * v_{t-1}", note: "Carry a fraction beta of the previous velocity." },
-            { expression: "v_t = beta * v_{t-1} + lr * grad", note: "Add the new gradient step." },
+            {
+              expression: "v_t = beta * v_{t-1}",
+              latex: "v_t = \\beta v_{t-1}",
+              note: "Carry a fraction beta of the previous velocity.",
+            },
+            {
+              expression: "v_t = beta * v_{t-1} + lr * grad",
+              latex: "v_t = \\beta v_{t-1} + \\eta \\nabla L",
+              note: "Add the new gradient step.",
+            },
           ],
           variables: [
-            { symbol: "beta", meaning: "How much of the old direction survives." },
-            { symbol: "lr", meaning: "Learning rate." },
+            { symbol: "beta", latex: "\\beta", meaning: "How much of the old direction survives." },
+            { symbol: "lr", latex: "\\eta", meaning: "Learning rate." },
           ],
         },
       ],

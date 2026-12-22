@@ -1,7 +1,7 @@
 # ADR 0003 — Selective code reuse under AGPL-3.0
 
 Status: accepted  
-Date: 2026-12-15
+Date: 2026-12-15 (provenance updated 2026-12-22)
 
 ## Context
 
@@ -11,7 +11,8 @@ reference implementations have different licenses:
 
 - **LearnHarness** — AGPL-3.0(-only). Strong fit for the harness idea, theme, sandboxed demo
   builder and headless verification.
-- **Game-Anything** — MIT. Reusable with attribution and license notice.
+- **Game-Anything** (`HKUDS/Game-Anything`) — MIT. Reusable with attribution and license
+  notice.
 - **OpenUI** — MIT. Not currently adopted.
 - **Manim / Manim MCP** — MIT. Optional later.
 - **Deep-ML** — no license found for its code or assets. Not safe to copy.
@@ -48,6 +49,25 @@ or the license obligations become unclear, obtain legal review.
 - If any future LearnHarness primitive is copied or adapted, record its source file, commit and
   the nature of the change here before merging.
 
+## Provenance update (2026-12-22) — Game-Anything contract
+
+- Inspected `HKUDS/Game-Anything` at commit `96932d8d07b05f5d39b30f8ff19bf01bfbc27efb`
+  (MIT, Copyright (c) 2026 Game-Anything contributors).
+- Reference files: `LICENSE`; the seeded browser kernel pattern in
+  `games/*/game/ga-kernel.js`; the policy/tag verification pattern in
+  `gamehub/policy.mjs` and `.github/verify-games.mjs`.
+- Adapted into original AlphaLearn code (no verbatim source copied):
+  - `lib/artifact/game-spec.ts` — narrowed JSON module contract with knowledge rules,
+    informed/misconception policies and pure rules expression.
+  - `lib/artifact/game-shell.ts` — original host-owned card, seeded deterministic runtime,
+    action bar, HUD and parent snapshot bridge.
+  - `lib/artifact/verify-game.ts` — original Playwright verifier replaying both policies and
+    checking `K:follow` / `K:violate` coverage, determinism, blind leaks, layout and CSP.
+  - `lib/artifact/insight.ts` — original deterministic trace-to-insight derivation.
+- Not reused: Game-Anything generation pipeline, models, datasets, HTML/CSS/JS game files,
+  assets, CDN dependencies or hub service.
+- Full MIT notice is in `THIRD_PARTY_NOTICES.md`.
+
 ## Consequences
 
 - We can reuse LearnHarness code where it genuinely saves time, provided attribution and AGPL
@@ -55,4 +75,4 @@ or the license obligations become unclear, obtain legal review.
 - The repository cannot later be relicensed as proprietary while it contains AGPL-derived
   code without removing or replacing that code.
 - Any future open-source release must include the complete corresponding source under
-  AGPL-3.0.
+  AGPL-3.0 and `THIRD_PARTY_NOTICES.md`.

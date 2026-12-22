@@ -12,6 +12,7 @@ import { FinalStart } from "@/components/session/final-start";
 import { FinalWorkbench } from "@/components/session/final-workbench";
 import { LessonStart } from "@/components/session/lesson-start";
 import { LessonWorkbench, type LessonArtifactView } from "@/components/session/lesson-workbench";
+import { LessonReadingContent } from "@/components/session/lesson-reading";
 import { ProfileStart } from "@/components/session/profile-start";
 import { RefreshSummary } from "@/components/session/refresh-summary";
 import { RefreshWorkbench } from "@/components/session/refresh-workbench";
@@ -46,6 +47,35 @@ import { loadProfile } from "@/lib/server/profile";
 import { getSecretStore, getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
 import { providerOverview } from "@/lib/settings/service";
+import type { ForgeOutcome } from "@/lib/artifact/forge";
+
+function toLessonArtifactView(outcome: ForgeOutcome): LessonArtifactView {
+  if (outcome.kind === "explain") {
+    const copy = outcome.module?.copy;
+    return {
+      kind: "explain",
+      key: outcome.key,
+      status: outcome.status,
+      title: copy?.title ?? outcome.brief.concept,
+      subtitle: copy?.subtitle ?? outcome.brief.objective,
+      objective: outcome.brief.objective,
+      causalClaim: outcome.brief.causalClaim,
+      predictionQuestion: outcome.brief.predictionQuestion,
+    };
+  }
+  const copy = outcome.module?.copy;
+  return {
+    kind: "game",
+    key: outcome.key,
+    status: outcome.status,
+    title: copy?.title ?? outcome.brief.concept,
+    subtitle: copy?.subtitle ?? outcome.brief.objective,
+    objective: outcome.brief.objective,
+    goal: copy?.goal ?? "",
+    howTo: copy?.howTo ?? "",
+    blind: outcome.blind,
+  };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -162,24 +192,10 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       : null;
 
   const artifactView: LessonArtifactView | null = learnLoaded?.artifact
-    ? {
-        key: learnLoaded.artifact.outcome.key,
-        status: learnLoaded.artifact.outcome.status,
-        title: learnLoaded.artifact.outcome.brief.concept,
-        objective: learnLoaded.artifact.outcome.brief.objective,
-        causalClaim: learnLoaded.artifact.outcome.brief.causalClaim,
-        predictionQuestion: learnLoaded.artifact.outcome.brief.predictionQuestion,
-      }
+    ? toLessonArtifactView(learnLoaded.artifact.outcome)
     : null;
   const questArtifact: LessonArtifactView | null = exploreLoaded?.active?.artifact
-    ? {
-        key: exploreLoaded.active.artifact.outcome.key,
-        status: exploreLoaded.active.artifact.outcome.status,
-        title: exploreLoaded.active.artifact.outcome.brief.concept,
-        objective: exploreLoaded.active.artifact.outcome.brief.objective,
-        causalClaim: exploreLoaded.active.artifact.outcome.brief.causalClaim,
-        predictionQuestion: exploreLoaded.active.artifact.outcome.brief.predictionQuestion,
-      }
+    ? toLessonArtifactView(exploreLoaded.active.artifact.outcome)
     : null;
 
   return (
@@ -343,6 +359,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               sessionId={session.id}
               node={learnLoaded.node}
               lesson={lessonView}
+              reading={<LessonReadingContent reading={lessonView.reading} />}
               artifact={artifactView}
               providerReady={providerReady}
               position={lessonPosition}
@@ -373,7 +390,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <section className="quiet-panel p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <div>
-                <p className="mono-label">Phase</p>
+                <p className="mono-label">Prove</p>
                 <h2 className="serif-title mt-1.5 text-2xl">Complete</h2>
               </div>
               <span className="inline-flex items-center rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-success">
@@ -435,6 +452,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               sessionId={session.id}
               node={exploreLoaded.active.node}
               lesson={questView}
+              reading={<LessonReadingContent reading={questView.reading} />}
               artifact={questArtifact}
               providerReady={providerReady}
               position={questPosition}
@@ -564,7 +582,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           )
         ) : (
         <section className="quiet-panel p-6">
-          <p className="mono-label">Phase</p>
+          <p className="mono-label">Stage</p>
           <h2 className="serif-title mt-1.5 text-2xl">{PHASE_LABELS[session.phase]}</h2>
           <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
             {PHASE_DESCRIPTIONS[session.phase]}

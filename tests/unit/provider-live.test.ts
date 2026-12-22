@@ -108,9 +108,10 @@ describe.runIf(live)("live provider generation smoke", () => {
     const outcome = await forgeArtifact(
       { brief, model, promptVersion: "live-smoke", createdAt: now },
       {
-        build: async ({ brief: active, failures }) =>
-          buildArtifact(gateway, { brief: active, model, failures }),
-        verify: async ({ html, probes }) => verifyArtifact({ html, probes }),
+        build: async ({ brief: active, failures, previous }) =>
+          buildArtifact(gateway, { brief: active, model, failures, previous }),
+        verify: async ({ html, probes, module }) =>
+          verifyArtifact({ html, probes, module }),
       },
     );
     console.log("artifact:", outcome.status, "attempts", outcome.attempts.length);

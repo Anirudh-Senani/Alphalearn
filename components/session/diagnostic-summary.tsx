@@ -3,11 +3,12 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
+import { finishExpiredAction, type DiagnosticActionState } from "@/app/sessions/[id]/diagnostic-actions";
 import {
-  continueToProfileAction,
-  finishExpiredAction,
-  type DiagnosticActionState,
-} from "@/app/sessions/[id]/diagnostic-actions";
+  generateProfileAction,
+  type ProfileActionState,
+} from "@/app/sessions/[id]/profile-actions";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: DiagnosticActionState = { status: "idle" };
 
@@ -32,14 +33,17 @@ export function DiagnosticSummary({
   itemCount: number;
   insights: string[];
 }) {
-  const [state, action] = useActionState(continueToProfileAction, initialState);
+  const [state, action] = useActionState<ProfileActionState, FormData>(
+    generateProfileAction,
+    { status: "idle" },
+  );
 
   return (
     <section className="quiet-panel p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <p className="mono-label">Phase</p>
-          <h2 className="serif-title mt-1.5 text-2xl">Diagnostic closed</h2>
+          <p className="mono-label">Diagnose</p>
+          <h2 className="serif-title mt-1.5 text-2xl">That's the diagnostic done</h2>
         </div>
         <span className="mono-label text-success">{reasonLabel(reason)}</span>
       </div>
@@ -88,16 +92,11 @@ export function DiagnosticSummary({
         </div>
       ) : null}
 
-      <p className="mt-4 text-xs leading-relaxed text-ink-faint">
-        The profile shows what the evidence supports, where it conflicts and what remains unknown.
-        It is not a score.
-      </p>
-
       <div className="mt-5 border-t border-border pt-4">
-        <p className="mono-label">Next</p>
-        <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-muted">
-          The evidence becomes a working profile: what holds, where signals conflict, and what is
-          still unknown. You can correct it before any path is planned.
+        <p className="mono-label">{HANDOFF_COPY.profile.stage}</p>
+        <h3 className="serif-title mt-1 text-xl">{HANDOFF_COPY.profile.heading}</h3>
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">
+          {HANDOFF_COPY.profile.body}
         </p>
         <form action={action} className="mt-3">
           <input type="hidden" name="sessionId" value={sessionId} />
@@ -119,7 +118,7 @@ export function DiagnosticExpired({ sessionId }: { sessionId: string }) {
 
   return (
     <section className="quiet-panel p-6">
-      <p className="mono-label">Phase</p>
+      <p className="mono-label">Diagnose</p>
       <h2 className="serif-title mt-1.5 text-2xl">Time is up</h2>
       <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
         The timer closed before another item could be shown. Close the diagnostic to see its
@@ -155,7 +154,7 @@ function ContinueButton() {
       disabled={pending}
       className="btn btn-plein"
     >
-      {pending ? "Opening…" : "Continue to profile"}
+      {pending ? "Reading the evidence…" : "Build the profile"}
     </button>
   );
 }

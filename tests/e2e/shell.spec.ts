@@ -18,7 +18,7 @@ test("home starts a session and lands on its workbench", async ({ page }) => {
 
   expect(id).toMatch(/^ses_/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("E2e");
-  await expect(page.getByRole("list", { name: "Session phases" })).toContainText("Scope");
+  await expect(page.getByRole("list", { name: "Session stages" })).toContainText("Diagnose");
   await expect(page.getByText("Before anything is timed", { exact: false })).toBeVisible();
 
   await open(page, "/");

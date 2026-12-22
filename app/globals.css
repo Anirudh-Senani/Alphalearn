@@ -505,6 +505,80 @@
     cursor: help;
   }
 
+  .inline-code {
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface-strong) 45%, transparent);
+    color: var(--ink);
+    padding: 0 0.25em;
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+  }
+
+  /* ---- Rendered math (KaTeX, server-rendered) ---- */
+  .math-inline .katex {
+    font-size: 1.02em;
+    color: var(--ink);
+  }
+
+  .math-inline .katex-display {
+    margin: 0;
+  }
+
+  .math-display {
+    display: block;
+    margin: 0.55rem 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    border-radius: 0 6px 6px 0;
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    color: var(--ink);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .math-display .katex-display,
+  .math-block .katex-display {
+    margin: 0;
+  }
+
+  .math-block {
+    margin: 0.65rem 0 0;
+    padding: 0.7rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+    border-radius: 8px;
+    background:
+      linear-gradient(180deg, rgb(215 181 109 / 3%), transparent 60%),
+      color-mix(in srgb, var(--background) 62%, transparent);
+    color: var(--ink);
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-align: center;
+  }
+
+  .math-block .katex {
+    font-size: 1.05em;
+  }
+
+  .equation-vars .equation-var {
+    transition:
+      border-color var(--dur-fast) var(--ease-in-out),
+      background-color var(--dur-fast) var(--ease-in-out),
+      opacity var(--dur-fast) var(--ease-in-out);
+  }
+
+  .equation-vars .equation-var:hover,
+  .equation-vars .equation-var:focus-visible {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    outline: none;
+  }
+
+  .equation-vars:has(.equation-var:hover) .equation-var:not(:hover),
+  .equation-vars:has(.equation-var:focus-visible) .equation-var:not(:focus-visible) {
+    opacity: 0.55;
+  }
+
   /* ---- Phase transitions and rail ---- */
   .phase-enter {
     animation: phase-enter 420ms var(--ease-out-expo) both;

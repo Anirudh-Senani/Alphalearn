@@ -35,12 +35,18 @@ export async function loadProfile(sessionId: string): Promise<LoadedProfile | nu
 export async function generateProfile(sessionId: string): Promise<void> {
   const loaded = await loadProfile(sessionId);
   if (!loaded) throw new Error("Unknown session.");
-  if (loaded.session.phase !== "profile") {
+  const diagnostic = readDiagnostic(loaded.events);
+  // The diagnostic summary builds the profile directly, so a completed sitting
+  // can move into the profile step without a separate "continue" click.
+  if (loaded.session.phase === "diagnostic") {
+    if (!diagnostic.completed) throw new Error("Close the diagnostic before building the profile.");
+    assertTransition(loaded.session.phase, "profile");
+    await getSessionStore().updateSession(sessionId, { phase: "profile" });
+  } else if (loaded.session.phase !== "profile") {
     throw new Error("The session is not at the profile step.");
   }
   if (loaded.record.profile) return;
 
-  const diagnostic = readDiagnostic(loaded.events);
   if (!diagnostic.completed) throw new Error("Close the diagnostic before building the profile.");
   if (!diagnostic.blueprint || !diagnostic.scope) {
     throw new Error("The diagnostic item bank is missing.");

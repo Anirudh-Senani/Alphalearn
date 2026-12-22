@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
 import {
@@ -13,27 +13,43 @@ import {
   type LessonAnswerState,
 } from "@/app/sessions/[id]/lesson-actions";
 import type { AttemptAnswer, PathNode } from "@/lib/domain/schemas";
+import { ARTIFACT_FAILURE_COPY } from "@/lib/domain/handoff";
 import type { LessonCheckView, LessonView } from "@/lib/lesson/view";
-import { LessonReadingContent } from "@/components/session/lesson-reading";
 import { MasteryLadder } from "@/components/session/mastery-ladder";
 
 const initialActionState: LessonActionState = { status: "idle" };
 
 type LessonResult = Extract<LessonAnswerState, { status: "idle" | "ok" }>["result"];
 
-export interface LessonArtifactView {
+export type LessonArtifactView = LessonArtifactViewBase &
+  (
+    | {
+        kind: "explain";
+        subtitle: string;
+        causalClaim: string;
+        predictionQuestion: string;
+      }
+    | {
+        kind: "game";
+        subtitle: string;
+        goal: string;
+        howTo: string;
+        blind: boolean;
+      }
+  );
+
+interface LessonArtifactViewBase {
   key: string;
-  status: "verified" | "fallback";
+  status: "verified" | "failed";
   title: string;
   objective: string;
-  causalClaim: string;
-  predictionQuestion: string;
 }
 
 export function LessonWorkbench({
   sessionId,
   node,
   lesson,
+  reading,
   artifact,
   providerReady,
   position,
@@ -44,6 +60,8 @@ export function LessonWorkbench({
   sessionId: string;
   node: PathNode;
   lesson: LessonView;
+  /** Server-rendered reading so KaTeX never ships to the client bundle. */
+  reading: ReactNode;
   artifact: LessonArtifactView | null;
   providerReady: boolean;
   position: number;
@@ -136,7 +154,7 @@ export function LessonWorkbench({
       <section className="quiet-panel p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="mono-label">Phase</p>
+            <p className="mono-label">Learn</p>
             <h2 className="serif-title mt-1.5 text-2xl">{node.label}</h2>
           </div>
           <span className="mono-label text-ink-faint tabular-nums">
@@ -189,20 +207,24 @@ export function LessonWorkbench({
       <section className="quiet-panel p-6">
         <p className="mono-label">Reading</p>
         <h3 className="serif-title mt-1.5 text-xl">{lesson.reading.title}</h3>
-        <LessonReadingContent reading={lesson.reading} />
+        {reading}
       </section>
 
       <section className="quiet-panel p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="mono-label">Interactive</p>
+            <p className="mono-label">{artifact?.kind === "game" ? "Decision game" : "Interactive"}</p>
             <h3 className="serif-title mt-1.5 text-xl">
               {artifact ? artifact.title : "A model you can manipulate"}
             </h3>
           </div>
           {artifact ? (
             <span className="mono-label text-ink-faint">
-              {artifact.status === "verified" ? "Verified" : "Static fallback"}
+              {artifact.status === "verified"
+                ? artifact.kind === "game"
+                  ? "Verified game"
+                  : "Verified interactive"
+                : "Not built"}
             </span>
           ) : null}
         </div>
@@ -210,23 +232,49 @@ export function LessonWorkbench({
         {artifact ? (
           <>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
-              {artifact.objective}
+              {artifact.subtitle || artifact.objective}
             </p>
-            <div className="mt-4 overflow-hidden rounded-md border border-border bg-background">
-              <iframe
-                key={artifact.key}
-                src={`/api/artifacts/${artifact.key}`}
-                title={`Interactive: ${artifact.title}`}
-                sandbox="allow-scripts"
-                className="h-[34rem] w-full"
-              />
-            </div>
-            <p className="mt-2 max-w-2xl text-xs leading-relaxed text-ink-faint">
-              {artifact.status === "fallback"
-                ? "The interactive version did not pass verification, so this static diagram shows the same relationship. It is not graded."
-                : "Runs in a sandbox with no network access. What you change here is not graded."}{" "}
-              {artifact.predictionQuestion}
-            </p>
+            {artifact.status === "failed" ? (
+              <p className="mt-4 max-w-2xl rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm leading-relaxed text-warning">
+                {ARTIFACT_FAILURE_COPY}
+              </p>
+            ) : (
+              <>
+                <div className="mt-4 overflow-hidden rounded-md border border-border bg-background">
+                  <iframe
+                    key={artifact.key}
+                    src={`/api/artifacts/${artifact.key}`}
+                    title={
+                      artifact.kind === "game"
+                        ? `Decision game: ${artifact.title}`
+                        : `Interactive: ${artifact.title}`
+                    }
+                    sandbox="allow-scripts"
+                    className={artifact.kind === "game" ? "h-[42rem] w-full" : "h-[46rem] w-full"}
+                  />
+                </div>
+                <p className="mt-2 max-w-2xl text-xs leading-relaxed text-ink-faint">
+                  {artifact.kind === "game"
+                    ? artifact.blind
+                      ? "Runs offline in a sandbox. Choices are recorded and graded after you finish."
+                      : "Runs offline in a sandbox. Choices here are not graded."
+                    : "Runs in a sandbox with no network access. What you change here is not graded."}{" "}
+                  {artifact.kind === "explain"
+                    ? artifact.predictionQuestion
+                    : artifact.goal
+                      ? `Goal: ${artifact.goal}`
+                      : ""}
+                </p>
+                {artifact.kind === "game" && artifact.howTo ? (
+                  <details className="mt-2 max-w-2xl text-xs leading-relaxed text-ink-muted">
+                    <summary className="cursor-pointer font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
+                      How to play
+                    </summary>
+                    <p className="mt-1.5">{artifact.howTo}</p>
+                  </details>
+                ) : null}
+              </>
+            )}
           </>
         ) : providerReady ? (
           <ArtifactForge sessionId={sessionId} nodeId={node.id} />

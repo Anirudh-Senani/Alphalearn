@@ -7,6 +7,7 @@ import {
   generateProfileAction,
   type ProfileActionState,
 } from "@/app/sessions/[id]/profile-actions";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: ProfileActionState = { status: "idle" };
 
@@ -15,12 +16,10 @@ export function ProfileStart({ sessionId }: { sessionId: string }) {
 
   return (
     <section className="quiet-panel p-6">
-      <p className="mono-label">Phase</p>
-      <h2 className="serif-title mt-1.5 text-2xl">Profile</h2>
+      <p className="mono-label">{HANDOFF_COPY.profile.stage}</p>
+      <h2 className="serif-title mt-1.5 text-2xl">{HANDOFF_COPY.profile.heading}</h2>
       <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
-        The diagnostic is closed. The next step turns the answers into a working theory: what the
-        evidence supports, what is still uncertain and which reading of your understanding is most
-        plausible. It is not a score, and nothing is written down as fact.
+        {HANDOFF_COPY.profile.body}
       </p>
 
       <dl className="mt-5 grid max-w-md grid-cols-2 gap-3 text-xs">

@@ -35,8 +35,8 @@ export function ScopeWorkbench({
   if (!draft) {
     return (
       <section className="quiet-panel p-6">
-        <p className="mono-label">Phase</p>
-        <h2 className="serif-title mt-1.5 text-2xl">Scope</h2>
+        <p className="mono-label">Diagnose</p>
+        <h2 className="serif-title mt-1.5 text-2xl">What do you want to learn?</h2>
         <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
           Before anything is timed, AlphaLearn proposes one goal, a few breadth strands and the
           likely prerequisites. You edit or accept it. The clock only starts after you accept.
@@ -67,7 +67,7 @@ export function ScopeWorkbench({
       <section className="quiet-panel p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="mono-label">Phase</p>
+            <p className="mono-label">Diagnose</p>
             <h2 className="serif-title mt-1.5 text-2xl">Scope not accepted</h2>
           </div>
           <span className="mono-label text-warning">{refusalLabel(draft.refusalReason)}</span>
@@ -96,8 +96,8 @@ export function ScopeWorkbench({
     <section className="quiet-panel p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <p className="mono-label">Phase</p>
-          <h2 className="serif-title mt-1.5 text-2xl">Scope</h2>
+          <p className="mono-label">Diagnose</p>
+          <h2 className="serif-title mt-1.5 text-2xl">Set your goal</h2>
         </div>
         <span className="mono-label text-success">Proposed</span>
       </div>

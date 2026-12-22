@@ -8,6 +8,7 @@ import {
   startFinalAction,
   type FinalActionState,
 } from "@/app/sessions/[id]/final-actions";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: FinalActionState = { status: "idle" };
 
@@ -39,8 +40,8 @@ export function FinalStart({
     <section className="quiet-panel p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <p className="mono-label">Phase</p>
-          <h2 className="serif-title mt-1.5 text-2xl">Final review</h2>
+          <p className="mono-label">{HANDOFF_COPY.final.stage}</p>
+          <h2 className="serif-title mt-1.5 text-2xl">{HANDOFF_COPY.final.heading}</h2>
         </div>
         <span className="mono-label text-ink-faint tabular-nums">
           {minutes}:{String(seconds).padStart(2, "0")} on the clock
@@ -48,9 +49,12 @@ export function FinalStart({
       </div>
 
       <p className="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-ink-muted">
-        Every required node is cleared, so the last gate is unseen work: each node at its target
-        tier plus a use of the idea in a new case. The clock starts when the set is ready. Nothing
-        is hinted, and no answer is shown until the whole set is graded.
+        {HANDOFF_COPY.final.body}
+      </p>
+      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-faint">
+        The last gate is unseen work: each required node at its target tier plus a use of the idea
+        in a new case. The clock starts when the set is ready. Nothing is hinted, and no answer is
+        shown until the whole set is graded.
       </p>
 
       <ul className="mt-5 space-y-2">

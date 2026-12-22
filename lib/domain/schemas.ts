@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  ArtifactKindSchema,
+  GameOutcomeSchema,
+  GameTraceEntrySchema,
+} from "@/lib/artifact/game-spec";
+
 export const CONTRACT_VERSION = 1 as const;
 export const contractVersion = z.literal(CONTRACT_VERSION);
 
@@ -604,6 +610,7 @@ export const ArtifactStatusSchema = z.enum(["candidate", "verified", "failed", "
 export const ArtifactSpecSchema = z.object({
   version: contractVersion,
   id: ArtifactIdSchema,
+  kind: ArtifactKindSchema.default("explain"),
   conceptIds: z.array(ConceptIdSchema).min(1),
   title: z.string().trim().min(1).max(200),
   brief: z.string().trim().min(1).max(12_000),
@@ -628,13 +635,18 @@ export type ArtifactSpec = z.infer<typeof ArtifactSpecSchema>;
 
 export const LessonVariableSchema = z.object({
   symbol: z.string().trim().min(1).max(40),
+  /** Optional LaTeX for the symbol, so it renders with real notation. */
+  latex: z.string().trim().min(1).max(160).optional(),
   meaning: z.string().trim().min(1).max(200),
 });
 
 export type LessonVariable = z.infer<typeof LessonVariableSchema>;
 
 export const LessonEquationStepSchema = z.object({
+  /** Plain-text form, kept as the fallback when no LaTeX was authored. */
   expression: z.string().trim().min(1).max(300),
+  /** LaTeX for the step expression (no surrounding delimiters). */
+  latex: z.string().trim().min(1).max(600).optional(),
   note: z.string().trim().min(1).max(400),
 });
 
@@ -643,6 +655,8 @@ export type LessonEquationStep = z.infer<typeof LessonEquationStepSchema>;
 export const LessonEquationSchema = z.object({
   title: z.string().trim().min(1).max(160),
   expression: z.string().trim().min(1).max(300),
+  /** LaTeX for the main expression (no surrounding delimiters). */
+  latex: z.string().trim().min(1).max(900).optional(),
   steps: z.array(LessonEquationStepSchema).min(1).max(6),
   variables: z.array(LessonVariableSchema).min(1).max(8),
 });
@@ -843,6 +857,55 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
     }),
   ),
   event(
+    "artifact.failed",
+    z.object({
+      nodeId: NodeIdSchema,
+      key: z.string().regex(/^[a-f0-9]{64}$/),
+      kind: ArtifactKindSchema.default("explain"),
+      failures: z.array(z.string().min(1).max(2000)).min(1).max(30),
+      attempts: z.number().int().min(1).max(5),
+      model: z.string().min(1).max(200).optional(),
+      promptVersion: z.string().min(1).max(120).optional(),
+    }),
+  ),
+  event(
+    "game.started",
+    z.object({
+      gameKey: z.string().regex(/^[a-f0-9]{64}$/),
+      nodeId: NodeIdSchema.optional(),
+      context: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
+      seed: z.number().int().nonnegative(),
+    }),
+  ),
+  event(
+    "game.finished",
+    z.object({
+      gameKey: z.string().regex(/^[a-f0-9]{64}$/),
+      nodeId: NodeIdSchema.optional(),
+      context: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
+      seed: z.number().int().nonnegative(),
+      outcome: GameOutcomeSchema,
+      trace: z.array(GameTraceEntrySchema).min(1).max(12),
+      summary: z.string().trim().min(1).max(2400),
+      insightKind: z
+        .enum(["clean", "single_violation", "multiple_violations", "no_signal"])
+        .optional(),
+      candidateIds: z.array(z.string().max(20)).max(4).default([]),
+    }),
+  ),
+  event(
+    "game.failed",
+    z.object({
+      nodeId: NodeIdSchema.optional(),
+      key: z.string().regex(/^[a-f0-9]{64}$/),
+      context: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
+      failures: z.array(z.string().min(1).max(2000)).min(1).max(30),
+      attempts: z.number().int().min(1).max(5),
+      model: z.string().min(1).max(200).optional(),
+      promptVersion: z.string().min(1).max(120).optional(),
+    }),
+  ),
+  event(
     "lesson.step.started",
     z.object({ nodeId: NodeIdSchema, artifactId: ArtifactIdSchema.optional() }),
   ),
@@ -858,6 +921,27 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   event(
     "lesson.step.completed",
     z.object({ nodeId: NodeIdSchema, evidenceIds: z.array(EvidenceIdSchema).default([]) }),
+  ),
+  event(
+    "lesson.insight.presented",
+    z.object({
+      nodeId: NodeIdSchema,
+      gameKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+      kind: z.enum(["clean", "single_violation", "multiple_violations", "no_signal"]),
+      summary: z.string().trim().min(1).max(2000),
+      patternId: z.string().max(20).optional(),
+      candidateIds: z.array(z.string().max(20)).max(4).default([]),
+      question: z.string().max(500).optional(),
+    }),
+  ),
+  event(
+    "lesson.insight.answered",
+    z.object({
+      nodeId: NodeIdSchema,
+      response: z.enum(["confirmed", "corrected"]),
+      assumption: z.string().trim().min(1).max(800),
+      patternId: z.string().max(20).optional(),
+    }),
   ),
   event("final.package", z.object({ review: FinalReviewSchema })),
   event(

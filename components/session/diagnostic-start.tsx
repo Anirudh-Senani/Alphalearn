@@ -8,6 +8,7 @@ import {
   startDiagnosticAction,
   type DiagnosticActionState,
 } from "@/app/sessions/[id]/diagnostic-actions";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: DiagnosticActionState = { status: "idle" };
 
@@ -26,12 +27,14 @@ export function DiagnosticStart({
 
   return (
     <section className="quiet-panel p-6">
-      <p className="mono-label">Phase</p>
-      <h2 className="serif-title mt-1.5 text-2xl">Diagnostic</h2>
+      <p className="mono-label">{HANDOFF_COPY.diagnostic.stage}</p>
+      <h2 className="serif-title mt-1.5 text-2xl">{HANDOFF_COPY.diagnostic.heading}</h2>
       <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
-        A timed adaptive challenge. It opens at tier 1, climbs a tier each time you hold an idea and
-        eases back after a miss. Questions come from every strand; there is no fixed count and no
-        feedback until the end.
+        {HANDOFF_COPY.diagnostic.body}
+      </p>
+      <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-faint">
+        It opens at tier 1, climbs a tier each time you hold an idea and eases back after a miss.
+        Questions come from every strand; there is no fixed count and no feedback until the end.
       </p>
 
       <dl className="mt-5 grid max-w-md grid-cols-2 gap-3 text-xs">
@@ -93,7 +96,7 @@ function StartButton() {
       disabled={pending}
       className="btn btn-plein"
     >
-      {pending ? "Building items…" : "Build diagnostic & start timer"}
+      {pending ? "Building items…" : "Start the diagnostic"}
     </button>
   );
 }

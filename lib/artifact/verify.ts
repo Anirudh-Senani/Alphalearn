@@ -10,10 +10,13 @@ import {
   HARNESS_METHODS,
   type CausalProbe,
 } from "@/lib/artifact/spec";
+import { inspectStageLayout } from "@/lib/artifact/stage-layout";
 
 export interface VerifyOptions {
   html: string;
   probes: CausalProbe[];
+  /** Kept for callers that carry the authored module; geometry is checked in DOM. */
+  module?: unknown;
   /** Optional directory under which desktop and narrow screenshots are written. */
   screenshotDir?: string;
 }
@@ -85,6 +88,8 @@ export async function verifyArtifact(options: VerifyOptions): Promise<Verificati
       () => (document.body?.innerText ?? "").trim().length > 0 || document.body?.querySelector("canvas, svg") !== null,
     );
     if (!visible) failures.push("The artifact rendered no visible content.");
+
+    failures.push(...(await inspectStageLayout(page, "#explain-stage")));
 
     const harness = await page.evaluate((names) => {
       const global = globalThis as unknown as Record<string, unknown>;
@@ -185,6 +190,7 @@ export async function verifyArtifact(options: VerifyOptions): Promise<Verificati
 
     await page.setViewportSize(NARROW);
     await page.waitForTimeout(120);
+    failures.push(...(await inspectStageLayout(page, "#explain-stage")));
     const narrowShot = await page.screenshot({ type: "png" });
     screenshots.push({ name: "narrow", png: narrowShot });
     const narrowLayout = await page.evaluate(() => ({

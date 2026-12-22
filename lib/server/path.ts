@@ -40,13 +40,22 @@ export async function loadPath(sessionId: string): Promise<LoadedPath | null> {
 export async function generatePath(sessionId: string): Promise<void> {
   const loaded = await loadPath(sessionId);
   if (!loaded) throw new Error("Unknown session.");
-  if (loaded.session.phase !== "plan") {
+  const diagnostic = readDiagnostic(loaded.events);
+  const profileRecord = readProfile(loaded.events);
+  // Finish the profile step by building the route in the same click: the
+  // profile screen's button plans the path instead of moving to an empty page.
+  if (loaded.session.phase === "profile") {
+    if (!profileRecord.profile) throw new Error("Build the profile before planning.");
+    if (profileRecord.openAssumption) {
+      throw new Error("Answer the checkpoint before planning.");
+    }
+    assertTransition(loaded.session.phase, "plan");
+    await getSessionStore().updateSession(sessionId, { phase: "plan" });
+  } else if (loaded.session.phase !== "plan") {
     throw new Error("The session is not at the path step.");
   }
   if (loaded.path) return;
 
-  const diagnostic = readDiagnostic(loaded.events);
-  const profileRecord = readProfile(loaded.events);
   if (!diagnostic.scope || !profileRecord.profile) {
     throw new Error("Build the profile before planning.");
   }

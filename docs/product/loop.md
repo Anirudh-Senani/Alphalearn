@@ -1,6 +1,6 @@
 # AlphaLearn — canonical loop specification
 
-Status: accepted · Version: 1.2 · Date: 2026-12-19
+Status: accepted · Version: 1.3 · Date: 2026-12-22
 
 This document is the product source of truth. The application prompts, the portable
 learning-loop skill and the tests must agree with it. When a decision changes, change this
@@ -27,14 +27,18 @@ host code owns state, grading gates, persistence and progression.
    then build on it.
 4. **Consequential practice.** Interactive artifacts and games must make the concept change
    what happens on screen. Decorative animation and points-for-clicks do not count.
-5. **Generation is verified.** A generated artifact is never shown until it passes automated
-   probes and, where available, visual review. Failed artifacts fall back safely.
+5. **Generation is verified, with no static substitute.** A generated artifact is never shown
+   until it passes automated probes and geometry checks. If forging fails, the host says
+   "We couldn't build an interaction for this lesson. We'll fix this in the next version and
+   get back to you." and records the exact verifier failures. It does not fall back to a
+   static diagram, and the lesson still clears through its checks.
 6. **Curated topics are benchmarks, not a content moat.** The same generation and verification
    pipeline serves arbitrary accepted topics.
 7. **The learner can always correct the record.** Refutations and reported mistakes are
    first-class evidence.
-8. **No dark patterns.** No streak loss, no shaming, no fake urgency, no coins for correct
-   answers, no timed practice outside the diagnostic and final review.
+8. **No dark patterns.** No streak loss, no shaming, no fake urgency, no coins, marks or badges
+   for raw correct answers, no timed practice outside the diagnostic and final review.
+   Gamification is mastery-only.
 9. **Local first.** Learning records are plain files owned by the learner. Model calls are the
    only required external service.
 10. **Progress is visible without reducing understanding to one score.** Path completion may be
@@ -45,6 +49,13 @@ host code owns state, grading gates, persistence and progression.
 12. **Every action returns readable insight.** Practice feedback and diagnostic summaries explain
     what the evidence shows in plain language. Diagnostic and final insights stay behavioural
     (pacing, effort, unanswered items) and never reveal correctness before grading closes.
+    Decision games return insight derived deterministically from the played trace: the chosen
+    move, its consequence, the same-seed counterfactual from the informed policy and the named
+    knowledge rule the trace supports.
+13. **The host owns the artifact shell.** A model authors only a JSON module (copy, rules,
+    policies, a pure rules expression and a stage renderer). The host owns the card, seeded
+    kernel, action bar, HUD, accessibility, sandbox policy and warm-dark theme, so an artifact
+    can never add its own controls, scripts or network calls.
 
 ## 3. Session phases
 
@@ -58,18 +69,23 @@ home
 Legal transitions are enforced by the host. The model may propose leaving a phase; it cannot
 perform the transition.
 
+The interface groups these eleven internal phases into **three learner stages**:
+**Diagnose** (scope, diagnostic), **Learn** (profile, plan, learn, assumption, update) and
+**Prove** (final, report, explore, complete). The rail shows only those three stages plus the
+plain-language name of the current step. The internal graph below stays as the guard.
+
 | Phase | Entry guard | Output | Exit guard |
 |---|---|---|---|
-| Scope | New session | Accepted goal, scope, breadth strands, time budget | Learner accepts scope; topic passes safety and support checks |
-| Diagnostic | Accepted scope | Immutable attempts, behavioural evidence, graded result | Timer expires or learner finishes; written grading completes |
-| Profile | Completed diagnostic | Working profile and ranked hypotheses | Profile generated with evidence links |
+| Scope | New session | Accepted goal, scope, breadth strands, time budget; a diagnostic game is prefetched in the background | Learner accepts scope; topic passes safety and support checks |
+| Diagnostic | Accepted scope | Immutable attempts, behavioural evidence, graded result; at the end one blind, untimed decision game | Timer expires or learner finishes; written grading completes; blind game graded |
+| Profile | Completed diagnostic and blind game | Working profile and ranked hypotheses | Profile generated with evidence links |
 | Plan | Profile | Goal-conditioned path with critical and optional nodes | Path validates and learner sees it |
-| Learn | Plan with a current node | Lesson step, artifact, check, practice attempt | Node evidence recorded |
+| Learn | Plan with a current node | Lesson step (KaTeX reading, prefetched decision game, optional explain instrument), checks, practice attempt, insight | Node evidence recorded; node clears when the game goal is met and every check is right |
 | Assumption | Enough evidence or a conflict | One testable hypothesis plus evidence | Learner confirms, partly confirms, refutes, or skips |
 | Update | Assumption response or new evidence | Revised beliefs and path diff | Path revalidates |
-| Final | All critical nodes cleared | Timed final review result | Grader completes |
+| Final | All critical nodes cleared | Timed final review: existing item set plus one composite 3-phase decision game spanning the critical nodes | Grader and game complete |
 | Report | Final graded | Before/after report and side-quest offer | Learner chooses side quests or ends |
-| Explore | Report acknowledged | Deeper/broader/applied/next-goal options | Learner starts a linked session or completes |
+| Explore | Report acknowledged | Optional harder side-quest decision games (deeper/broader/applied/next goal); no chapter gates | Learner starts a linked session or completes |
 
 An incomplete session can be resumed. If its last activity is at least 24 hours old, Home offers
 a warm-up pop quiz before resuming (Section 9).
@@ -183,6 +199,21 @@ Behavioural signals are weak evidence. They are interpreted relative to the lear
 baseline for comparable item length, tier and capability. They never determine a grade alone
 and are never shown as a "confidence score".
 
+### 5.5 Closing decision game
+
+After the item set closes and closes its grade, the learner plays one short decision game on
+the scope's central relationship. It is prefetched when the scope is accepted so the sitting
+does not wait.
+
+- **Blind.** Until the host grades the run, the frame shows no win/loss status, no result copy,
+  no knowledge tags and no correctness feedback. The shell masks status to `playing` and the
+  host verifier fails the game if win/loss copy, state or status leaks before grading.
+- **Untimed.** The diagnostic clock never covers the game.
+- **Graded by the host.** The trace is sent to the host when the learner finishes; the host
+  replays and records the outcome and insight. Correctness is never decided in the frame.
+- **No static fallback.** If forging fails, the summary shows the exact artifact-failure copy
+  and records `game.failed`; the learner can still build the profile.
+
 ## 6. Profile and inference
 
 The profile describes, per concept and capability:
@@ -262,17 +293,47 @@ A lesson step contains:
 
 1. one short reading block with worked equations (2–5 numbered steps, variable glossary) and
    2–5 highlighted key terms;
-2. one interactive artifact (or its safe static fallback);
-3. two or three checks ordered from recognition to application/transfer (MCQ or numeric);
-4. practice where the activity type warrants it.
+2. one prefetched **decision game** (three to five decisions, about 60–120 seconds, untimed);
+3. an optional **explain instrument** behind the learner's existing opt-in build button;
+4. two or three checks ordered from recognition to application/transfer (MCQ or numeric).
 
-The learner must attempt every check; the node clears **only when every check in the active
-package has a correct attempt**. A correct check returns its explanation and a readable insight
-naming the capability, tier and current progress. A miss returns the rationale, explanation, a
-repair note and an insight naming the specific misconception; the node stays open and the next
-check or repair follows. If every check in a package has been tried and at least one missed, a
-fresh package of checks is required, and the node clears only when every fresh check passes. A
-previous miss is never erased from the record.
+**Reading and math.** Lesson reading is the only place learner prose renders math. The model
+writes LaTeX in `$...$` (inline) or `$$...$$` (display) and wraps glossary terms in backticks.
+The server renders KaTeX to HTML; no KaTeX JavaScript ships to the browser, and the host owns
+warm-dark tokens, the `math-block` display panel and CSS-only hover for marked terms. Older
+stored lessons without `$` or backticks keep plain prose and glossary matching; an equation
+without authored LaTeX renders its plain-text fallback. Raw HTML from the model is never
+rendered.
+
+**Decision game.** The model supplies a JSON module (copy, 1–4 knowledge rules `K1..`, two
+policies, pure rules expression, stage renderer); the host wraps it in the shared shell with
+the seeded kernel, action buttons, HUD, accessibility and CSP. Every game is deterministic for
+a seed, offline, untimed and replayed by the host verifier: the informed policy must meet the
+goal, the misconception policy must end short of it, and every knowledge rule must appear as
+`K:follow` in the informed trace and `K:violate` in the misconception trace. Games are
+prefetched per node when the lesson starts. Explain stays opt-in and uses the same host shell
+contract (copy, readouts, rules, render) and theme.
+
+**Clearing a node.** The node clears only when **every check in the active package has a
+correct attempt** AND the decision game's goal is met. A miss leaves the node open and the next
+check or repair follows. If the game fails to verify, or the learner has not met the goal after
+three failed runs, the app offers **"let the checks decide"**: the node then clears on its
+checks alone. This keeps a broken or stubborn interaction from blocking learning. Every check
+still requires a correct attempt, and a fresh package is required if a package was exhausted
+with a miss. Previous misses are never erased.
+
+**Game insight.** Every finished run returns a deterministic insight generated from the
+actual trace: the chosen move, its consequence, the same-seed counterfactual from the informed
+policy, the decisive turn and the named knowledge rule the trace supports. Only ambiguous
+traces (tied knowledge rules or an untagged loss) may call a model, constrained to the
+deterministic candidate rules; it cannot invent a pattern. The learner confirms or corrects
+the reading. A correction feeds the repair note; the node still clears only under the rule
+above. Insights do not reveal a fresh game's answer before the learner plays it.
+
+**Failure policy.** There is no static fallback. When forging fails, the artifact slot shows
+"We couldn't build an interaction for this lesson. We'll fix this in the next version and get
+back to you." and the host appends `game.failed` (or `artifact.failed` for explain) with the
+exact verifier failures, model and prompt version. The checks still clear the node normally.
 
 **Adaptive challenge.** The earlier node in the same strand sets this lesson's entry tier:
 
@@ -302,36 +363,48 @@ Project-from-boilerplate is deferred.
 
 ### 8.3 Artifact forge
 
-Interactive teaching artifacts are generated per concept, then verified.
+Two artifact kinds share one host-owned shell contract: `explain` and `game`.
 
-1. The planner writes an instrument brief: objective, causal relationship, parameters, controls,
-   prediction moment, misconception, success criteria and style constraints (`brief-2` prompt).
-2. A builder writes one self-contained HTML document using inline CSS/JS and Canvas or SVG,
-   following `skills/interactive-artifact/SKILL.md`: a compact interactive workbench with header
-   and causal claim, workspace stage plus labelled controls, 2–4 live readout tiles, a prediction
-   card, a worked relation with numbered steps, a "what to notice" line and a state strip. It
-   exposes a deterministic harness API (`reset`, `setParam`, `step`, `getState`) and validated
-   interaction events (`artifact-2` prompt). No external fonts, libraries, CDNs, URLs or network
-   APIs are permitted; system fonts and Unicode math are used with the host's warm-dark token
-   palette (`#121117`, `#1f1e23`, `#2e2d33`, `#f7f6f3`, `#a8a6b0`, `#d7b56d`).
-3. The artifact runs in an opaque-origin iframe with scripts allowed and network access blocked.
-4. A Playwright verifier runs generic and concept-specific probes:
-   - initial render, required controls, reset and deterministic replay;
-   - causal/ablation checks derived independently from the brief;
-   - no console errors, page errors or external requests;
-   - desktop and narrow-width layout;
-   - reduced-motion mode;
-   - frame-time budget.
-5. Screenshots are reviewed against a legibility and truth rubric by a vision-capable model when
-   available; structural overflow checks run regardless.
-6. Failures return exact feedback to the builder. After the attempt cap, the app falls back to a
-   safe static diagram plus prose. Untested artifacts are never shown.
-7. Verified artifacts are cached under a stable key derived from the brief, model and prompt
-   versions, with the document hash, probe results, screenshots and attempt log stored alongside.
-   A report/regenerate control reuses the brief and triggers a fresh build.
-
-The artifact is a teaching instrument, not the grader. Interaction events can become evidence,
-but correctness is decided by the host.
+1. **Briefs.** For explain, the planner writes an instrument brief (`brief-2`): objective,
+   causal relationship, parameters, controls, prediction moment, misconception, success
+   criteria and probes. For games, the host builds a node brief from the node and its lesson
+   package (concept, objective, why the node is on the path, capability, target tier, key
+   points and checks); raw learner history never enters the brief.
+2. **Modules, not documents.** The model returns JSON validated by a strict Zod schema.
+   - `explain`: `copy`, `readouts`, pure `rules` expression (`init`, `setParam`, `step`,
+     `getState`, optional `describe`) and `render`.
+   - `game`: `copy`, `knowledge` (`K1..K4`), `policies` (informed and misconception action
+     sequences), pure `rules` expression (`init`, `actions`, `apply`, `status`, `tags`,
+     optional `progress`, `phase`, `describe`) and `render`.
+   The host wraps either module in a versioned shell (`explain-shell-1`, `game-shell-1`) that
+   supplies the card, warm-dark theme, seeded kernel, action buttons or controls, HUD,
+   prediction card, readout tiles, accessibility and CSP.
+3. **Stage layout contract.** Both render functions draw one responsive inline SVG
+   (`viewBox="0 0 640 380"`, `width="100%"`) with one scene group
+   (`data-alphalearn-role="scene"`) containing its background panel and every scene mark, and
+   one separate readout band (`data-alphalearn-role="readouts"`) that never overlaps the scene.
+   The verifier checks the geometry in Chromium at desktop and narrow widths.
+4. **Audits and browser probes.** Modules are audited statically for forbidden APIs (timers,
+   randomness, wall-clock state, storage, network, dynamic evaluation, host access), external
+   URLs, model-drawn controls and `</script>`. Then a Playwright verifier drives the wrapped
+   document: explain runs generic and concept-specific causal probes (deterministic reset,
+   setParam direction, step budget, state readouts); game replays both policies from seed 1,
+   checks statuses and knowledge tags, tests determinism on several seeds, checks the blind
+   leak rules when blind, and checks layout, overflow, console errors, network requests and
+   reduced motion.
+5. **Repair.** Failures return exact evidence to the builder for repair, up to a fixed attempt
+   cap. Failed attempts never become documents.
+6. **Cache.** Verified artifacts are cached by a content key over the brief, model, prompt
+   version, kind and shell version (and `blind` for games), storing the document, module, brief,
+   probe results, attempts and metadata.
+7. **Failure.** There is no static fallback. After the cap the UI shows the exact failure copy
+   from Section 8.2 and logs `game.failed` (games) or `artifact.failed` (explain) with `key`,
+   `nodeId`, `failures`, attempts, model and prompt version. Untested artifacts are never
+   shown.
+8. **Placement.** Games are prefetched per lesson node, one blind game is prefetched when the
+   scope is accepted for the diagnostic, one composite 3-phase game is forged for the final
+   review, and side quests reuse the optional nodes after the required path with a harder
+   game. Explain remains opt-in per lesson node.
 
 ## 9. Home, review and pop quizzes
 
@@ -368,19 +441,25 @@ and can mark nodes as shaky. Reviews never pay coins for correct answers.
 
 The final review is timed and adapts to the number of critical nodes: approximately 90 seconds per
 critical node, with a 5-minute minimum and a 20-minute maximum. It includes unseen MCQ, numeric and
-short written items, integration/transfer items, and no hints.
+short written items, integration/transfer items, and no hints. It also includes one composite
+three-phase decision game (a `phase(state)` label per stage) spanning the critical nodes. The
+existing item set and the game together make up the final; both are required.
 
 Pass rule:
 
 - every critical node is cleared at its target tier;
 - each includes at least one successful application or transfer demonstration;
 - no unresolved critical misconception remains;
+- the composite final game's informed line meets its goal (its misconception line ends short);
 - failed nodes reopen with fresh items, never by resetting the whole path.
 
 Immediately after grading, the report shows the before/after profile, per-node evidence,
 remaining uncertainty and the side-quest offer. The learner decides whether to take optional
-nodes. Exploration offers: deeper, broader, applied mini-project and a related goal. A related
-goal starts a linked new session under the chosen memory policy.
+nodes. The Explore phase is reused as the optional **harder side-quest decision game** after the
+required path is done; side quests never gate the chapter and never reopen the final. Exploration
+offers: deeper, broader, applied mini-project and a related goal. A related goal starts a linked
+new session under the chosen memory policy. Every game is mastery-only: no currency, streaks,
+timers, shaming copy or marks for raw correct answers.
 
 ## 11. Memory
 

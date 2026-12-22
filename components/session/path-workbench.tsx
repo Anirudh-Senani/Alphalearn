@@ -9,6 +9,7 @@ import {
 } from "@/app/sessions/[id]/path-actions";
 import type { LearningPath, PathNode } from "@/lib/domain/schemas";
 import type { PathDiff } from "@/lib/path/diff";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: PathActionState = { status: "idle" };
 
@@ -50,8 +51,8 @@ export function PathWorkbench({
       <section className="quiet-panel p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="mono-label">Phase</p>
-            <h2 className="serif-title mt-1.5 text-2xl">Path</h2>
+            <p className="mono-label">Learn</p>
+            <h2 className="serif-title mt-1.5 text-2xl">{HANDOFF_COPY.route.stage}</h2>
           </div>
           <span className="mono-label text-ink-faint">Revision {path.revision}</span>
         </div>

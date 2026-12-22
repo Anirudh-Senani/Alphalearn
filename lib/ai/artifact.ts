@@ -1,18 +1,23 @@
 import type { ModelGateway, ModelMessage } from "@/lib/model/types";
-import {
-  ArtifactBuildSchema,
-  type InstrumentBrief,
-} from "@/lib/artifact/spec";
+import { ExplainModuleSchema, type ExplainModule } from "@/lib/artifact/explain-spec";
+import type { InstrumentBrief } from "@/lib/artifact/spec";
+import { STAGE_LAYOUT_PROMPT } from "@/lib/artifact/stage-layout";
 
 export interface ArtifactRequest {
   brief: InstrumentBrief;
   model: string;
   /** Exact failures from the previous verification, if this is a repair. */
   failures?: string[];
+  /** The last module or raw payload, so a repair patches it. */
+  previous?: unknown;
   signal?: AbortSignal;
 }
 
-export function artifactMessages({ brief, failures }: ArtifactRequest): ModelMessage[] {
+export function artifactMessages({
+  brief,
+  failures,
+  previous,
+}: ArtifactRequest): ModelMessage[] {
   const parameters = brief.parameters
     .map(
       (parameter) =>
@@ -26,62 +31,105 @@ export function artifactMessages({ brief, failures }: ArtifactRequest): ModelMes
     .map(
       (probe) =>
         `- Set ${probe.param} to ${probe.from}, step once, read state.${probe.key}. Set ${probe.param} to ${probe.to}, step once, read state.${probe.key}. The second value must ${
-          probe.direction === "changes" ? "differ from" : probe.direction === "increases" ? "be greater than" : "be less than"
+          probe.direction === "changes"
+            ? "differ from"
+            : probe.direction === "increases"
+              ? "be greater than"
+              : "be less than"
         } the first.`,
     )
     .join("\n");
 
+  const previousJson =
+    failures && failures.length > 0 && previous !== undefined
+      ? (() => {
+          const serialized = JSON.stringify(previous, null, 2);
+          return serialized.length > 18_000
+            ? `${serialized.slice(0, 18_000)}\n... (truncated)`
+            : serialized;
+        })()
+      : null;
+
   const repair =
     failures && failures.length > 0
       ? [
-          "",
-          "The previous attempt failed automated checks. Fix every item below, keep the rest working, and return the whole document again:",
+          "The previous module failed automated verification. Fix every listed failure, keep the rest working, and return the complete module again:",
           ...failures.map((failure) => `- ${failure}`),
+          ...(previousJson
+            ? [
+                "",
+                "Previous module that failed:",
+                "```json",
+                previousJson,
+                "```",
+                "",
+                "Change the module enough to make every failure pass; do not repeat the failed module unchanged. Keep the same parameter names, state keys, deterministic behavior and layout contract while adjusting the rules, readouts, render geometry or copy that caused the failure.",
+              ]
+            : []),
         ].join("\n")
       : "";
 
-  return [
+  const messages: ModelMessage[] = [
     {
       role: "system",
       content: [
-        "You build one self-contained interactive teaching instrument as a single HTML document.",
-        "It will run inside an opaque-origin iframe with no network access.",
+        "You author one interactive teaching model as a JSON module for AlphaLearn.",
+        "A host wraps your module in the same warm-dark card, header, parameter controls, Step and Reset buttons, live readout tiles, prediction card, worked relation, footer and sandboxed shell used by decision games. You supply only the JSON fields described here.",
         "",
-        "Hard rules:",
-        "- One document. All CSS and JavaScript inline. No external files, fonts, images, libraries or embeds.",
-        "- No fetch, XMLHttpRequest, WebSocket, EventSource, import(), localStorage, cookies or navigation.",
-        "- No Math.random and no Date-based state. Two resets must produce identical state.",
-        "- No console output. No uncaught errors.",
-        "- Works at 380px and at 1024px wide without horizontal scrolling.",
-        "- The instrument must be usable by keyboard: real <input type=\"range\">, <button>, or <select> elements with <label for>.",
+        "Return one JSON object with exactly these keys:",
+        '- "copy": { title, subtitle, predictionResult, relationTitle, relationSteps, notice }',
+        '  - title: short concept name (max 120 chars)',
+        '  - subtitle: one plain sentence naming what the model makes visible',
+        '  - predictionResult: one plain sentence revealing the consequence after the first change or step; shown only after the learner interacts',
+        '  - relationTitle: short heading for the worked relation (e.g. "How the step responds")',
+        '  - relationSteps: array of 2 to 4 numbered plain-text steps explaining which variable changes what',
+        '  - notice: one or two neutral sentences describing the relation to notice',
+        '- "readouts": [ { "key": "stateKey", "label": "Readout label", "unit": "optional" }, ... ] (1 to 4 entries; include every probe key from the brief)',
+        '- "rules": a JavaScript expression string evaluating to the pure state object described below',
+        '- "render": a JavaScript function expression string that draws the SVG stage',
         "",
-        `Expose exactly this API on window.${"__alphalearn"}:`,
-        "- reset(): return to the initial state and redraw.",
-        "- setParam(name, value): set a named parameter and redraw without advancing time.",
-        "- step(): advance the simulation by one fixed increment and redraw.",
-        "- getState(): return a plain object of JSON-serialisable numbers and strings that describes the current state.",
+        "`rules` and `render` are JavaScript source strings, not nested JSON objects. Escape quotes and newlines as JSON requires.",
         "",
-        "The verification script drives those four functions directly. They must not require a click first.",
+        "COPY RULES",
+        "- Plain text only: no HTML tags, Markdown, URLs, emoji, exclamation marks, scores, badges, streaks, hype or shaming.",
+        "- Do not call choices right or wrong in visible copy. No quiz questions.",
         "",
-        "Workspace design (follow the interactive-artifact skill structure):",
-        "- Build a compact interactive lab, not a wall of text: header, workspace grid, live readout tiles, prediction card, worked relation with numbered steps, and a state strip.",
-        "- Header: small uppercase kicker, <h1> naming the concept, one sentence stating the causal claim, and a small status pill.",
-        "- Workspace: two-column grid at >= 760px (primary SVG/Canvas stage on the left, control panel on the right) that stacks in that order below 760px. Never overflow horizontally.",
-        "- Control panel: one real <input type=\"range\"> per brief parameter with <label for>, live numeric value and unit; a Step button, a Reset button and, if useful, a Compare control. Every control calls the harness-backed internal functions.",
-        "- Live readout tiles: 2-4 metric tiles with monospace numbers that update on every change. Include every probe key from the brief as a visible numeric readout.",
-        "- Prediction card: show the brief's prediction question before or beside the controls and reveal a plain one-line consequence after the first change or step. Never gate the controls behind an answer.",
-        "- Worked relation: one compact equation or recurrence in Unicode/HTML math (no LaTeX/KaTeX/MathJax), plus 2-4 numbered steps explaining which variable changes what. Highlight the manipulated variable.",
-        "- What to notice: one or two neutral sentences describing the relationship just observed; update them after a step when practical. No hype, exclamation marks or scores.",
-        "- State strip: a compact monospace readout or trace of the last action for inspection.",
+        "RULES STRING CONTRACT",
+        "Return a JS expression that evaluates to an object with these methods:",
+        "({",
+        "  init() { ... return state; },",
+        "  setParam(state, name, value) { ... return nextState; },",
+        "  step(state) { ... return nextState; },",
+        "  getState(state) { ... return { numericReadout: 0, ... }; },",
+        "  describe(state) { ... return \"one neutral sentence\"; } // optional",
+        "})",
+        "- init() returns a plain JSON-serialisable state object under 120 KB with everything render needs. The host then calls setParam(state, name, midpoint) once for each brief parameter, so state keeps the parameter values.",
+        "- setParam(state, name, value) and step(state) are pure: copy or construct a new state and return it, never mutate external state or rely on wall-clock time.",
+        "- getState(state) returns a plain object whose keys include every readout key and every probe key from the brief, as finite numbers. It is used by the host readout tiles and the automated probes.",
+        "- describe(state) returns one neutral sentence about what the state shows, without win/loss or right/wrong language.",
+        "- The rules string must be completely pure: no window, document, globalThis, self, navigator, DOM, network, fetch, XMLHttpRequest, WebSocket, EventSource, timers, requestAnimationFrame, Math.random, Date, performance.now, localStorage, sessionStorage, cookies, console, eval, Function, WebAssembly, dynamic import, require, process, exports, postMessage, addEventListener or external URLs.",
         "",
-        "Visual rules:",
-        "- Use the host palette so the artifact belongs on the page: canvas #121117, panel #1f1e23, raised #2e2d33, ink #f7f6f3, muted #a8a6b0, faint #85838e, accent #d7b56d, success #52b788, warning #e3aa5f, danger #e37b76, hairline borders rgba(255,255,255,0.08) and rgba(255,255,255,0.16).",
-        "- Sans-serif body, strong heading, monospace labels and numbers; radius 10-14px panels and 8px controls; subtle border, no heavy shadows, no gradients, no emoji, no decorative illustration.",
-        "- Every control has a visible value. Every prediction moment is a plain sentence.",
-        "- Prefer SVG or Canvas for the visual. Use simple CSS transitions only for value changes and respect prefers-reduced-motion.",
-        repair,
+        "RENDER STRING CONTRACT",
+        "Return a JS function expression with this signature:",
+        "function (stage, state, view) { ... }",
+        "- The host calls render after every reset, parameter change and step with a cleared `stage` element, a plain snapshot of `state`, and `view = { steps, parameters, lastAction }`.",
+        "- Draw one responsive inline SVG built with document.createElementNS(\"http://www.w3.org/2000/svg\", \"svg\") (or static SVG markup via innerHTML), with viewBox \"0 0 640 380\" and width \"100%\".",
+        "- The learner must see the visual change immediately when a parameter moves or a step advances. Prefer a clean plot, diagram, bars or trajectory that makes the causal relationship obvious, with short labels and clear marks.",
+        "- The host owns all controls. Render must not create or draw button, input, select, textarea or contenteditable elements, must not attach listeners, and must not navigate or post messages.",
+        "- Use only the warm-dark palette: canvas #121117, panel #1f1e23, raised #2e2d33, ink #f7f6f3, muted #a8a6b0, faint #85838e, accent #d7b56d, success #52b788, warning #e3aa5f, danger #e37b76. Use system fonts. No external fonts, images, URLs, scripts, stylesheets or libraries.",
+        "- Keep text readable at 380px and 1024px wide with no horizontal overflow. Use a viewBox and avoid fixed pixel widths. No `window`, `globalThis`, `location`, `history`, `console`, timers, `Math.random`, `Date`, `fetch`, `eval`, `Function`, `postMessage` or `addEventListener`.",
         "",
-        "Return one JSON object with a single `html` string containing the complete document.",
+        STAGE_LAYOUT_PROMPT,
+        "",
+        "VERIFICATION CHECKLIST",
+        "- Two resets must produce identical state. 60 steps must finish under 900ms.",
+        "- For each brief probe, reset, set the parameter to the low value, step once, and read the state key; then repeat with the high value. The claimed direction (increases, decreases or changes) must hold.",
+        "- Probe keys must be finite numbers in every case. Never use 0 as a failure or divergence sentinel for a quantity whose direction a probe checks; return a large finite cap such as 999 instead so the increase or decrease is visible.",
+        "- The module is audited for forbidden APIs, external URLs, HTML in copy, controls in render and `</script>`.",
+        "- The page must fit without horizontal scrolling at 1024px and 380px, with no console errors or network requests, including under reduced motion.",
+        "- The geometry check requires the scene group inside its background panel and the readouts band completely separate from the scene.",
+        "",
+        "Return one JSON object with keys copy, readouts, rules, render.",
       ]
         .filter((line) => line !== undefined)
         .join("\n"),
@@ -93,7 +141,7 @@ export function artifactMessages({ brief, failures }: ArtifactRequest): ModelMes
         `Objective: ${brief.objective}`,
         `Causal claim to make visible: ${brief.causalClaim}`,
         "",
-        "Controls:",
+        "Parameters the host controls will offer (the host starts each at the midpoint of its range):",
         parameters,
         "",
         `Learner prediction: ${brief.predictionQuestion}`,
@@ -105,24 +153,26 @@ export function artifactMessages({ brief, failures }: ArtifactRequest): ModelMes
         "Automated probes:",
         probes,
         "",
-        "Design the page as a compact interactive lab following the workspace layout: stage, labelled controls with live values, readout tiles for the probe keys, prediction card, worked relation and what-to-notice line.",
+        "Design the explain module now. Include every probe key as a numeric field of getState and as a readout, draw a clear scene in the panel with a separate readout band below it, and keep every element inside its bounds.",
       ].join("\n"),
     },
   ];
+  if (repair) messages.push({ role: "user", content: repair });
+  return messages;
 }
 
 export async function buildArtifact(
   gateway: ModelGateway,
   request: ArtifactRequest,
-): Promise<string> {
+): Promise<ExplainModule> {
   const result = await gateway.generateJson({
     model: request.model,
     messages: artifactMessages(request),
-    schema: ArtifactBuildSchema,
-    schemaName: "teaching_artifact",
+    schema: ExplainModuleSchema,
+    schemaName: "explain_module",
     maxOutputTokens: 12_000,
-    temperature: 0.4,
+    temperature: 0.35,
     signal: request.signal,
   });
-  return result.value.html;
+  return ExplainModuleSchema.parse(result.value);
 }

@@ -1,64 +1,97 @@
-# ADR 0002 — Generated, verified interactive artifacts
+# ADR 0002 — Generated, verified interactive artifacts and decision games
 
 Status: accepted  
-Date: 2026-12-15
+Date: 2026-12-15 (revised 2026-12-22)
 
 ## Context
 
 Deep-ML-style intuitions are bespoke, stateful interactive scenes. Game-Anything produces
-bespoke worlds through generation plus verification. LearnHarness already demonstrates the
-core mechanism in its `demo-builder`: a model writes a self-contained HTML document, a
-headless browser runs it, and the builder repairs it until checks pass.
+browser decision games through generation plus headless policy verification. AlphaLearn needs
+both kinds without shipping model-authored HTML or trusting the client with grading.
 
 A fixed catalog of instruments would make the app consistent but would not meet the
 requirement that the UI be designed for the current concept. Shipping arbitrary generated
-HTML without verification would be unsafe and unreliable.
+HTML without verification would be unsafe and unreliable; model-authored pages also drift
+from the host's theme, controls and accessibility.
 
 ## Decision
 
-Interactive teaching artifacts are generated per concept and verified before display.
+Interactive artifacts come in two kinds, **`explain`** and **`game`**, and share one
+host-owned shell contract. The model authors data, not documents.
 
-The pipeline is:
+1. **Briefs.**
+   - `explain`: the planner writes an instrument brief (`brief-2`): objective, causal
+     relationship, parameters, controls, prediction moment, misconception, success criteria
+     and causal probes. Raw learner history never enters the brief.
+   - `game`: the host builds a brief from the path node and its lesson package (concept,
+     objective, node reason, capability, target tier, key points and up to three checks).
+2. **Modules.** The model returns strict-schema JSON:
+   - `explain`: `copy`, 1–4 `readouts`, a pure `rules` expression
+     (`init`, `setParam`, `step`, `getState`, optional `describe`) and a `render` function
+     expression.
+   - `game`: `copy`, 1–4 `knowledge` rules (`K1..`), `policies.informed` and
+     `policies.misconception` action sequences, a pure `rules` expression
+     (`init`, `actions`, `apply`, `status`, `tags`, optional `progress`, `phase`, `describe`)
+     and a `render` function expression. No `Math.random`, timers, wall-clock state,
+     network, storage, dynamic evaluation or host access.
+3. **Host-owned shells.** `explain-shell-1` and `game-shell-1` supply the card, warm-dark
+   theme tokens, seeded deterministic kernel, controls or action bar, HUD, prediction card,
+   readout tiles, focus handling, reduced-motion support and lock-down CSP. The model's
+   renderer receives only the stage SVG element and plain state; the game runtime exposes a
+   narrow read-only harness API for verification and posts a structured snapshot to its
+   parent without exposing grading decisions.
+4. **Stage layout contract.** Both renderers draw one responsive inline SVG
+   (`viewBox="0 0 640 380"`, `width="100%"`) containing:
+   - one `data-alphalearn-role="scene"` group with a large background panel and every scene
+     mark inside it;
+   - one separate `data-alphalearn-role="readouts"` group below or above the scene.
+   The verifier checks geometry at desktop and narrow widths, including that the readouts
+   never overlap the scene and nothing clips or overflows the card.
+5. **Static audit plus browser verification.** Modules are audited for forbidden APIs,
+   external URLs, model-drawn controls and `</script>` before any document exists. A
+   Playwright verifier then drives the wrapped document:
+   - explain: deterministic reset, `setParam` direction for every causal probe, 60-step time
+     budget, state readouts, responsive layout, console errors, network requests, reduced
+     motion;
+   - game: deterministic reset on several seeds; full replay of the informed and
+     misconception policies from seed 1; informed must win and misconception must lose or
+     stay short; every `K` rule must appear as `K:follow` in the informed trace and
+     `K:violate` in the misconception trace; no invalid or unknown tags; insight summaries
+     must differ; blind games are checked so win/loss status, outcome copy, tags and
+     correctness feedback never leak before host grading; same layout, console, network and
+     motion checks as explain.
+6. **Repair and cache.** Failures return exact verifier messages to the builder for repair,
+   up to three attempts. Verified outcomes are cached by a content hash over brief, model,
+   prompt version, kind, shell version and (for games) the `blind` flag. Only verified
+   documents are stored and served; failed attempts never become documents.
+7. **No static fallback.** If verification fails after the cap, the host shows exactly:
+   "We couldn't build an interaction for this lesson. We'll fix this in the next version and
+   get back to you." and records `game.failed` or `artifact.failed` with key, node, exact
+   failures, attempts, model and prompt version. The lesson still clears through its checks.
+8. **Placement.** Explain remains opt-in behind the existing build button per lesson node.
+   Games are prefetched per lesson node, one blind untimed game is prefetched when a scope
+   is accepted for the diagnostic, one composite three-phase game is forged for the final
+   review, and side quests reuse optional nodes with a harder game after the required path.
+9. **Insight.** Every graded game run derives a deterministic insight from the trace:
+   chosen action, consequence, same-seed counterfactual from the informed policy, decisive
+   turn and the named knowledge rule pattern. Only ambiguous cases (tied rules or an
+   untagged loss) may call a model, constrained to deterministic candidate rules; the
+   learner confirms or corrects the reading. A correction feeds repair text and never
+   bypasses the node rule.
+10. **Grading boundary.** The game frame never decides correctness or updates progression.
+    The host receives the trace, replays it against the cached module and records the
+    outcome. The node clears only when every check in the active package has a correct
+    attempt and the game goal is met; after three failed runs or a failed forge the learner
+    may choose "let the checks decide".
 
-1. The planner writes an instrument brief: objective, causal relationship, parameters,
-   controls, prediction moment, misconception, success criteria and style constraints.
-2. A builder writes one self-contained HTML document using inline CSS/JS and Canvas or SVG,
-   following the workbench structure in `skills/interactive-artifact/SKILL.md` (header, stage
-   and controls, live readout tiles, prediction card, worked relation, what-to-notice, state
-   strip) with the host's warm-dark tokens and no external dependencies.
-   It exposes a deterministic harness API: `reset(seed)`, `setParam(name, value)`, `step()`,
-   `getState()`, and emits validated interaction events.
-3. The artifact runs in an opaque-origin iframe with `sandbox="allow-scripts"` and a
-   network-blocking policy. It has no parent DOM, storage, navigation or host filesystem
-   access.
-4. A Playwright verifier runs generic and concept-specific probes derived independently of
-   the builder:
-   - initial render at desktop and narrow widths;
-   - required controls and observable state changes;
-   - reset and deterministic replay;
-   - causal/ablation behaviour from the brief;
-   - no console errors, page errors or external requests;
-   - reduced-motion behaviour;
-   - frame-time budget.
-5. A vision-capable model reviews screenshots for truth, legibility and style when available.
-   Structural overflow and label checks run regardless.
-6. Failures return exact evidence to the builder for repair, up to a fixed attempt cap.
-7. Verified artifacts are cached by content hash with their brief, probe results, screenshots,
-   and model/prompt versions.
-8. If verification cannot pass, the lesson falls back to a safe static diagram and prose.
-   Untested artifacts are never shown.
-
-A minimal trusted plot/diagram renderer may remain as a fallback. It is not the primary
-content strategy.
-
-Manim video generation is an optional later enrichment, not a replacement for interactive
-artifacts. OpenUI is not adopted; phase UI is project-owned and artifacts are self-contained.
+Game-Anything is reused as an adapted contract under MIT; see ADR 0003 and
+`THIRD_PARTY_NOTICES.md`.
 
 ## Consequences
 
-- Generated UI quality is a pipeline property, not a per-topic hand-crafting property.
-- Curated seed topics serve as regression benchmarks for the same pipeline used elsewhere.
-- Generation has latency and cost; artifacts can be prefetched during reading and grading.
-- Verification is mandatory and can reject content; a safe fallback is part of the design.
-- The sandbox and probe contract must be built and security-tested early, before artifact
-  generation is used in real sessions.
+- Generated UI quality is a pipeline property, not per-topic hand-crafting.
+- The host owns every control, theme token, progress gate and grading decision.
+- Verification is mandatory and rejects content; there is no static substitute.
+- Generation latency is hidden by prefetching during lesson start and scope acceptance.
+- The sandbox, module schema and probe contract are security boundaries and are tested
+  before real sessions use them.

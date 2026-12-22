@@ -6,9 +6,10 @@ import { useFormStatus } from "react-dom";
 
 import {
   answerAssumptionAction,
-  continueToPlanAction,
   type ProfileActionState,
 } from "@/app/sessions/[id]/profile-actions";
+import { generatePathAction, type PathActionState } from "@/app/sessions/[id]/path-actions";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 import type {
   Assumption,
   AssumptionResponse,
@@ -74,8 +75,8 @@ export function ProfileWorkbench({
       <section className="quiet-panel p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="mono-label">Phase</p>
-            <h2 className="serif-title mt-1.5 text-2xl">Profile</h2>
+            <p className="mono-label">Learn</p>
+            <h2 className="serif-title mt-1.5 text-2xl">{HANDOFF_COPY.profile.stage}</h2>
           </div>
           <span className="mono-label text-ink-faint">Working theory</span>
         </div>
@@ -411,15 +412,16 @@ function SettledDetail({
 }
 
 function PlanForm({ sessionId }: { sessionId: string }) {
-  const [state, action] = useActionState(continueToPlanAction, initialState);
+  const [state, action] = useActionState<PathActionState, FormData>(generatePathAction, {
+    status: "idle",
+  });
 
   return (
     <>
       <div className="mt-5 border-t border-border pt-4">
-        <p className="mono-label">Next</p>
+        <p className="mono-label">{HANDOFF_COPY.route.stage}</p>
         <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-muted">
-          Turn this working theory into the smallest route to your goal. Every node will say why
-          it is there.
+          {HANDOFF_COPY.route.body}
         </p>
         <form action={action} className="mt-3">
           <input type="hidden" name="sessionId" value={sessionId} />
@@ -444,7 +446,7 @@ function PlanButton() {
       disabled={pending}
       className="btn btn-plein"
     >
-      {pending ? "Opening…" : "Build the path"}
+      {pending ? "Planning…" : "Build the route"}
     </button>
   );
 }

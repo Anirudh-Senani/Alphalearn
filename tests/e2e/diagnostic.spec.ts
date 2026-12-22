@@ -79,30 +79,33 @@ const lessonProposal = {
   reading: {
     title: "Velocity carries across steps",
     paragraphs: [
-      "Momentum keeps a running velocity and adds a fraction of the previous velocity to each update.",
-      "The coefficient controls how much of the old direction survives a new gradient.",
+      "Momentum keeps a running `velocity` and adds a fraction of the previous velocity to each update: $v_t = \\beta v_{t-1} + \\eta g_t$.",
+      "The `coefficient` controls how much of the old direction survives a new gradient.",
     ],
     keyPoints: [
       "Momentum is a running average of past gradients.",
-      "A larger coefficient remembers more of the previous direction.",
+      "A larger `coefficient` remembers more of the previous direction.",
     ],
     equations: [
       {
         title: "Velocity update",
         expression: "v_t = beta * v_{t-1} + lr * grad",
+        latex: "v_t = \\beta v_{t-1} + \\eta g_t",
         steps: [
           {
             expression: "v_t = beta * v_{t-1}",
+            latex: "\\beta v_{t-1}",
             note: "Carry a fraction beta of the previous velocity forward.",
           },
           {
             expression: "v_t = beta * v_{t-1} + lr * grad",
+            latex: "\\beta v_{t-1} + \\eta g_t",
             note: "Add the new gradient step to the carried velocity.",
           },
         ],
         variables: [
-          { symbol: "beta", meaning: "How much of the previous direction survives." },
-          { symbol: "lr", meaning: "Learning rate." },
+          { symbol: "beta", latex: "\\beta", meaning: "How much of the previous direction survives." },
+          { symbol: "lr", latex: "\\eta", meaning: "Learning rate." },
         ],
       },
     ],
@@ -149,32 +152,63 @@ const artifactBrief = {
   probes: [{ param: "beta", from: 0.1, to: 0.9, key: "velocity", direction: "increases" }],
 };
 
-const artifactHtml = [
-  "<!doctype html>",
-  '<html lang="en"><head><title>Momentum lab</title></head><body>',
-  '<main><p class="kicker">Momentum lab</p>',
-  "<h1>Carried velocity</h1>",
-  '<label for="beta">Coefficient</label>',
-  '<input id="beta" type="range" min="0" max="0.99" step="0.01" value="0.5">',
-  '<p id="out">velocity 0.00</p></main>',
-  "<style>body{margin:0;background:#14120f;color:#ece6da;font-family:Georgia,serif}",
-  "main{max-width:100%;padding:24px}h1{font-size:20px;margin:8px 0}",
-  "#out{font-family:ui-monospace,monospace}label{display:block;margin-top:16px}</style>",
-  "<script>",
-  "let beta = 0.5, velocity = 0;",
-  'const out = document.getElementById("out");',
-  'const slider = document.getElementById("beta");',
-  'function render() { out.textContent = "velocity " + velocity.toFixed(2); }',
-  'slider.addEventListener("input", () => { beta = Number(slider.value); render(); });',
-  "globalThis.__alphalearn = {",
-  '  reset() { beta = 0.5; velocity = 0; slider.value = "0.5"; render(); },',
-  '  setParam(name, value) { if (name === "beta") beta = value; },',
-  "  step() { velocity = beta * 10; render(); },",
-  "  getState() { return { velocity }; },",
-  "};",
-  "globalThis.__alphalearn.reset();",
-  "</script></body></html>",
-].join("\n");
+const artifactModule = {
+  copy: {
+    title: "Carried velocity",
+    subtitle: "See how the coefficient sets what one step carries forward.",
+    predictionResult: "A higher coefficient carries a larger velocity forward.",
+    relationTitle: "How the coefficient sets carried velocity",
+    relationSteps: [
+      "The coefficient beta keeps that fraction of the previous velocity.",
+      "One step multiplies beta by a previous velocity of 10.",
+    ],
+    notice: "Raising the coefficient raises the carried velocity in one step.",
+  },
+  readouts: [{ key: "velocity", label: "Carried velocity" }],
+  rules: [
+    "({",
+    "  init: function () { return { beta: 0.5, velocity: 0 }; },",
+    "  setParam: function (state, name, value) {",
+    '    if (name !== "beta") return state;',
+    "    return { beta: value, velocity: state.velocity };",
+    "  },",
+    "  step: function (state) { return { beta: state.beta, velocity: state.beta * 10 }; },",
+    "  getState: function (state) { return { velocity: state.velocity }; },",
+    '  describe: function (state) { return "Carried velocity " + state.velocity.toFixed(2) + "."; },',
+    "})",
+  ].join("\n"),
+  render: [
+    "function (stage, state) {",
+    '  var NS = "http://www.w3.org/2000/svg";',
+    '  var svg = document.createElementNS(NS, "svg");',
+    '  svg.setAttribute("viewBox", "0 0 640 380");',
+    '  svg.setAttribute("width", "100%");',
+    "  function add(parent, tag, attrs, text) {",
+    "    var node = document.createElementNS(NS, tag);",
+    "    Object.keys(attrs).forEach(function (key) { node.setAttribute(key, String(attrs[key])); });",
+    "    if (text !== undefined) node.textContent = text;",
+    "    parent.appendChild(node);",
+    "    return node;",
+    "  }",
+    '  var scene = document.createElementNS(NS, "g");',
+    '  scene.setAttribute("data-alphalearn-role", "scene");',
+    "  svg.appendChild(scene);",
+    '  add(scene, "rect", { x: 16, y: 16, width: 608, height: 240, rx: 12, fill: "#1f1e23", stroke: "#2e2d33" });',
+    '  add(scene, "text", { x: 40, y: 56, fill: "#f7f6f3", "font-family": "Inter, sans-serif", "font-size": 18 }, "Carried velocity");',
+    '  add(scene, "text", { x: 40, y: 100, fill: "#a8a6b0", "font-family": "Inter, sans-serif", "font-size": 13 }, "Coefficient sets carried velocity");',
+    '  add(scene, "rect", { x: 40, y: 120, width: 40 + state.beta * 480, height: 28, rx: 6, fill: "#d7b56d" });',
+    '  add(scene, "rect", { x: 40, y: 180, width: 520, height: 1, fill: "#2e2d33" });',
+    '  add(scene, "text", { x: 40, y: 216, fill: "#85838e", "font-family": "Inter, sans-serif", "font-size": 12 }, "One step ahead");',
+    '  var readouts = document.createElementNS(NS, "g");',
+    '  readouts.setAttribute("data-alphalearn-role", "readouts");',
+    "  svg.appendChild(readouts);",
+    '  add(readouts, "rect", { x: 16, y: 272, width: 608, height: 84, rx: 10, fill: "#1f1e23", stroke: "#2e2d33" });',
+    '  add(readouts, "text", { x: 40, y: 304, fill: "#85838e", "font-family": "Inter, sans-serif", "font-size": 12 }, "Carried velocity");',
+    '  add(readouts, "text", { x: 40, y: 336, fill: "#d7b56d", "font-family": "monospace", "font-size": 20 }, state.velocity.toFixed(2));',
+    "  stage.appendChild(svg);",
+    "}",
+  ].join("\n"),
+};
 
 const finalProposal = {
   items: [
@@ -388,8 +422,8 @@ test.beforeAll(async () => {
         content = JSON.stringify(reviewProposal);
       } else if (body.includes("You design one small interactive teaching instrument")) {
         content = JSON.stringify(artifactBrief);
-      } else if (body.includes("You build one self-contained interactive teaching instrument")) {
-        content = JSON.stringify({ html: artifactHtml });
+      } else if (body.includes("You author one interactive teaching model as a JSON module")) {
+        content = JSON.stringify(artifactModule);
       } else if (body.includes("You grade one short written answer")) {
         content = JSON.stringify({
           criterionScores: [
@@ -443,13 +477,15 @@ async function reachDiagnostic(page: Page) {
   await expect(page.getByText("The update rule")).toBeVisible();
   await page.getByRole("radio", { name: "15 minutes" }).check();
   await page.getByRole("button", { name: "Accept scope & start diagnostic" }).click();
-  await expect(page.getByRole("heading", { name: "Diagnostic", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Let's see what's already there", level: 2 }),
+  ).toBeVisible();
 }
 
 test("runs an adaptive diagnostic, captures telemetry and grades written answers", async ({ page }) => {
   await reachDiagnostic(page);
 
-  await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
+  await page.getByRole("button", { name: "Start the diagnostic" }).click();
   await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
   await expect(page.getByRole("timer")).toHaveText("15:00");
 
@@ -477,7 +513,9 @@ test("runs an adaptive diagnostic, captures telemetry and grades written answers
   await expect(page.getByText("Unanswered items are recorded as unanswered.")).toBeVisible();
   await page.getByRole("button", { name: "Finish now" }).click();
 
-  await expect(page.getByRole("heading", { name: "Diagnostic closed" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "That's the diagnostic done" }),
+  ).toBeVisible();
   await expect(page.getByText("Ended early")).toBeVisible();
 
   // The written answer is graded during close and folded into the record.
@@ -519,19 +557,16 @@ test("runs an adaptive diagnostic, captures telemetry and grades written answers
   expect(completed.answeredCount).toBe(2);
   expect(completed.unansweredCount).toBe(4);
 
-  await page.getByRole("button", { name: "Continue to profile" }).click();
-  await expect(page.getByRole("heading", { name: "Profile", level: 2 })).toBeVisible();
-
-  // With clean evidence and no contradiction, no checkpoint is invented.
   await page.getByRole("button", { name: "Build the profile" }).click();
+  await expect(page.getByRole("heading", { name: "What we noticed", level: 2 })).toBeVisible();
   await expect(page.getByText("Working theory")).toBeVisible();
   await expect(page.getByText("No checkpoint needed")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Build the path" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Build the route" })).toBeVisible();
 });
 
 test("turns a repeated miss into a calibration checkpoint before planning", async ({ page }) => {
   await reachDiagnostic(page);
-  await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
+  await page.getByRole("button", { name: "Start the diagnostic" }).click();
   await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
 
   // Two independent misses on the same strand and capability.
@@ -546,9 +581,8 @@ test("turns a repeated miss into a calibration checkpoint before planning", asyn
 
   await page.getByRole("button", { name: "Finish" }).click();
   await page.getByRole("button", { name: "Finish now" }).click();
-  await page.getByRole("button", { name: "Continue to profile" }).click();
-
   await page.getByRole("button", { name: "Build the profile" }).click();
+
   await expect(page.getByRole("heading", { name: "Is this reading right?" })).toBeVisible();
   await expect(page.getByText("The update rule", { exact: false }).first()).toBeVisible();
   await expect(page.getByText("Based on")).toBeVisible();
@@ -563,11 +597,8 @@ test("turns a repeated miss into a calibration checkpoint before planning", asyn
   await expect(page.getByText("You said: Partly")).toBeVisible();
   await expect(page.getByText("I was thinking about position, not velocity.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Build the path" }).click();
-  await expect(page.getByRole("heading", { name: "Path", level: 2 })).toBeVisible();
-
-  // The path opens with the planner's nodes plus the unproven strand the host adds.
-  await page.getByRole("button", { name: "Build the path" }).click();
+  // The route builds in one click after the checkpoint settles.
+  await page.getByRole("button", { name: "Build the route" }).click();
   await expect(page.getByText("Revision 1")).toBeVisible();
   await expect(page.getByText("The update rule", { exact: true })).toBeVisible();
   await expect(page.getByText("Why it helps", { exact: true })).toBeVisible();
@@ -576,12 +607,14 @@ test("turns a repeated miss into a calibration checkpoint before planning", asyn
   await expect(page.getByText("3 nodes")).toBeVisible();
 
   await page.getByRole("button", { name: "Start learning" }).click();
-  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Let's improve them one by one", level: 2 }),
+  ).toBeVisible();
 });
 
 async function reachLesson(page: Page) {
   await reachDiagnostic(page);
-  await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
+  await page.getByRole("button", { name: "Start the diagnostic" }).click();
   await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit answer" }).click();
@@ -593,16 +626,13 @@ async function reachLesson(page: Page) {
 
   await page.getByRole("button", { name: "Finish" }).click();
   await page.getByRole("button", { name: "Finish now" }).click();
-  await page.getByRole("button", { name: "Continue to profile" }).click();
-
   await page.getByRole("button", { name: "Build the profile" }).click();
+
   await expect(page.getByText("No checkpoint needed")).toBeVisible();
-  await page.getByRole("button", { name: "Build the path" }).click();
-  await expect(page.getByRole("heading", { name: "Path", level: 2 })).toBeVisible();
-  await page.getByRole("button", { name: "Build the path" }).click();
+  await page.getByRole("button", { name: "Build the route" }).click();
+  await expect(page.getByText("Revision 1")).toBeVisible();
   await page.getByRole("button", { name: "Start learning" }).click();
 
-  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
   await expect(page.getByText("Why it helps", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start this lesson" }).click();
   await expect(page.getByText("Velocity carries across steps")).toBeVisible();
@@ -614,12 +644,14 @@ test("forges an interactive that passes verification and serves it sandboxed", a
 
   const iframe = page.locator('iframe[title^="Interactive:"]');
   await expect(iframe).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(page.getByText("Verified interactive", { exact: true })).toBeVisible();
 
   const src = await iframe.getAttribute("src");
   expect(src).toMatch(/^\/api\/artifacts\/[a-f0-9]{64}$/);
 
-  await expect(iframe.contentFrame().getByText("Carried velocity")).toBeVisible();
+  await expect(
+    iframe.contentFrame().getByText("Carried velocity", { exact: true }).first(),
+  ).toBeVisible();
 
   const response = await page.request.get(src!);
   expect(response.status()).toBe(200);
@@ -628,7 +660,7 @@ test("forges an interactive that passes verification and serves it sandboxed", a
   expect(headers["content-security-policy"]).toContain("default-src 'none'");
   const body = await response.text();
   expect(body).toContain("__alphalearn");
-  expect(body).not.toMatch(/https?:\/\//);
+  expect(body.replaceAll("http://www.w3.org/2000/svg", "")).not.toMatch(/https?:\/\//);
 });
 
 test("teaches a node, repairs misses and clears it", async ({ page }) => {
@@ -677,7 +709,9 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
   expect(types).toContain("evidence.recorded");
 
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "The next piece builds on that", level: 2 }),
+  ).toBeVisible();
   await expect(page.getByText("Choosing beta", { exact: true })).toBeVisible();
 });
 
@@ -698,7 +732,12 @@ async function clearCurrentNode(page: Page) {
   await expect(
     page
       .getByRole("button", { name: "Start this lesson" })
-      .or(page.getByRole("heading", { name: "Final review", level: 2 })),
+      .or(
+        page.getByRole("heading", {
+          name: "You've finished all the required material",
+          level: 2,
+        }),
+      ),
   ).toBeVisible({ timeout: 20_000 });
 }
 
@@ -706,7 +745,10 @@ async function reachFinal(page: Page) {
   await reachLesson(page);
   for (let index = 0; index < 6; index += 1) {
     const start = page.getByRole("button", { name: "Start this lesson" });
-    const finalHeading = page.getByRole("heading", { name: "Final review", level: 2 });
+    const finalHeading = page.getByRole("heading", {
+      name: "You've finished all the required material",
+      level: 2,
+    });
     if ((await finalHeading.count()) > 0) break;
     if ((await start.count()) === 0 && (await page.getByText("Velocity carries across steps").count()) === 0) {
       await expect(start.or(finalHeading)).toBeVisible();
@@ -714,7 +756,12 @@ async function reachFinal(page: Page) {
     }
     await clearCurrentNode(page);
   }
-  await expect(page.getByRole("heading", { name: "Final review", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "You've finished all the required material",
+      level: 2,
+    }),
+  ).toBeVisible();
 }
 
 async function idleSession(page: Page, hours: number): Promise<string> {
@@ -781,7 +828,9 @@ test("runs a warm-up after a day idle and reopens only the missed node", async (
   expect(completed.needsRefreshNodeIds).toHaveLength(1);
 
   await page.getByRole("button", { name: "Continue to Learn" }).click();
-  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "The next piece builds on that", level: 2 }),
+  ).toBeVisible();
   await expect(page.getByText("Why it helps", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start this lesson" })).toBeVisible();
 });
@@ -794,7 +843,9 @@ test("lets a learner resume past the warm-up and records the choice", async ({ p
   await expect(page.getByRole("heading", { name: "Warm-up" })).toBeVisible();
   await page.getByRole("button", { name: "Resume without the warm-up" }).click();
 
-  await expect(page.getByRole("heading", { name: "Final review", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "You've finished all the required material", level: 2 }),
+  ).toBeVisible();
   const eventsRaw = await readFile(
     path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
     "utf8",
@@ -808,7 +859,11 @@ test("lets a learner resume past the warm-up and records the choice", async ({ p
   expect(skipped?.payload.reason).toBe("learner_declined");
 
   await page.goto("/");
-  await expect(page.getByText("Resume with warm-up")).toHaveCount(0);
+  await expect(
+    page
+      .locator("section", { hasText: "Resume with warm-up" })
+      .locator(`a[href="/sessions/${sessionId}"]`),
+  ).toHaveCount(0);
 });
 
 test("runs a timed final review, grades the written answer and passes", async ({ page }) => {
@@ -842,7 +897,9 @@ test("runs a timed final review, grades the written answer and passes", async ({
     .fill("The coefficient keeps a share of the previous velocity, so swings shrink instead of growing.");
   await page.getByRole("button", { name: "Submit answer" }).click();
 
-  await expect(page.getByRole("heading", { name: "Report", level: 2 })).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.getByRole("heading", { name: "Before and after", level: 2 }),
+  ).toBeVisible({ timeout: 20_000 });
 
   const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
   const eventsRaw = await readFile(
@@ -873,7 +930,9 @@ test("runs a timed final review, grades the written answer and passes", async ({
 
   await expect(page.getByText("Final review passed")).toBeVisible();
   await page.getByRole("button", { name: "Choose what comes next" }).click();
-  await expect(page.getByRole("heading", { name: "Explore", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Where to go from here", level: 2 }),
+  ).toBeVisible();
 
   // Open the deeper side quest and clear it with the same mock lesson.
   await page.getByRole("button", { name: "Open the deeper side quest" }).click();
@@ -1013,7 +1072,9 @@ test("reopens only the failed node and returns to learn", async ({ page }) => {
 
   await page.getByRole("button", { name: "Return to the learn step" }).click();
 
-  await expect(page.getByRole("heading", { name: "Learn", level: 2 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "The next piece builds on that", level: 2 }),
+  ).toBeVisible();
   await expect(page.getByText("The update rule", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start this lesson" }).click();
   await expect(page.getByText("Velocity carries across steps")).toBeVisible();
@@ -1021,7 +1082,7 @@ test("reopens only the failed node and returns to learn", async ({ page }) => {
 
 test("surfaces a skip-triggered review as overdue and returns to the diagnostic", async ({ page }) => {
   await reachDiagnostic(page);
-  await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
+  await page.getByRole("button", { name: "Start the diagnostic" }).click();
   await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
 
   for (let index = 0; index < 3; index++) {
@@ -1103,7 +1164,7 @@ test("surfaces a skip-triggered review as overdue and returns to the diagnostic"
 
 test("never exposes answer keys in the timed page", async ({ page }) => {
   await reachDiagnostic(page);
-  await page.getByRole("button", { name: "Build diagnostic & start timer" }).click();
+  await page.getByRole("button", { name: "Start the diagnostic" }).click();
   await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
 
   const html = await page.content();

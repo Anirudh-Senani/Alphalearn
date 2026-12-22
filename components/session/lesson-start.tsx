@@ -9,6 +9,7 @@ import {
   type LessonActionState,
 } from "@/app/sessions/[id]/lesson-actions";
 import type { PathNode } from "@/lib/domain/schemas";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: LessonActionState = { status: "idle" };
 
@@ -35,8 +36,10 @@ export function LessonStart({
     <section className="quiet-panel p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <p className="mono-label">Phase</p>
-          <h2 className="serif-title mt-1.5 text-2xl">Learn</h2>
+          <p className="mono-label">{cleared > 0 ? HANDOFF_COPY.nextLesson.stage : HANDOFF_COPY.lesson.stage}</p>
+          <h2 className="serif-title mt-1.5 text-2xl">
+            {cleared > 0 ? HANDOFF_COPY.nextLesson.heading : HANDOFF_COPY.lesson.heading}
+          </h2>
         </div>
         <span className="mono-label text-ink-faint tabular-nums">
           {questLabel ? `Side quest · ${questLabel}` : `${cleared} of ${requiredTotal} required cleared`}
@@ -62,7 +65,13 @@ export function LessonStart({
       <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
         {questLabel
           ? "This side quest is untimed and opens no gate. It has the same reading, interactive and checks as a required lesson, and passing adds the node to the record."
-          : "This lesson has a short reading, worked equations, an interactive you can manipulate, and two or three checks. It is untimed. A missed check brings a repair before the next one, and the node clears only when every check holds. A clean first pass raises the challenge on the next node."}
+          : cleared > 0
+            ? HANDOFF_COPY.nextLesson.body
+            : HANDOFF_COPY.lesson.body}
+      </p>
+      <p className="mt-2 max-w-xl text-xs leading-relaxed text-ink-faint">
+        Untimed. A missed check brings a repair before the next one, and the node clears only when
+        every check holds. A clean first pass raises the challenge on the next node.
       </p>
 
       {providerReady ? (

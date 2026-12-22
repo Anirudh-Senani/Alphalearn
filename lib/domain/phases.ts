@@ -63,6 +63,52 @@ export const PHASE_DESCRIPTIONS: Record<SessionPhase, string> = {
   complete: "Session closed.",
 };
 
+/**
+ * Learner-facing stages. The internal phase graph still guards every move, but
+ * the interface speaks in three stages and names the current step in plain words.
+ */
+export const STAGE_ORDER = ["diagnose", "learn", "prove"] as const;
+
+export type StageId = (typeof STAGE_ORDER)[number];
+
+export const STAGE_LABELS: Record<StageId, string> = {
+  diagnose: "Diagnose",
+  learn: "Learn",
+  prove: "Prove",
+};
+
+export const STAGE_PHASES: Record<StageId, readonly SessionPhase[]> = {
+  diagnose: ["scope", "diagnostic"],
+  learn: ["profile", "plan", "learn", "assumption", "update"],
+  prove: ["final", "report", "explore", "complete"],
+};
+
+/** Plain-language name for where the learner is inside the current stage. */
+export const PHASE_STEPS: Record<SessionPhase, string> = {
+  scope: "Set your goal",
+  diagnostic: "Diagnostic",
+  profile: "What we noticed",
+  plan: "Your route",
+  learn: "Lesson",
+  assumption: "Check",
+  update: "Check",
+  final: "Final review",
+  report: "Your results",
+  explore: "Side quests",
+  complete: "Done",
+};
+
+export function stageForPhase(phase: SessionPhase): StageId {
+  for (const stage of STAGE_ORDER) {
+    if (STAGE_PHASES[stage].includes(phase)) return stage;
+  }
+  return "prove";
+}
+
+export function stageIndex(phase: SessionPhase): number {
+  return STAGE_ORDER.indexOf(stageForPhase(phase));
+}
+
 export function isTerminal(phase: SessionPhase): boolean {
   return LEGAL_TRANSITIONS[phase].length === 0;
 }

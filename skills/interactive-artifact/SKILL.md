@@ -1,168 +1,201 @@
 ---
 name: interactive-artifact
-description: Design and generate a self-contained, offline interactive teaching instrument (single-file HTML) for one concept and its causal relationship. Use whenever AlphaLearn builds a lesson artifact, an interactive explainer, a manipulable simulation, or any generated widget that must pass browser verification inside an opaque-origin iframe. Adapts the workspace density and layout quality of Deep-ML-style interactive notebooks without any network dependency.
+description: Author and review AlphaLearn's host-wrapped interactive teaching artifacts and decision games. Use when changing explain/game modules, briefs, rules expressions, stage renderers, layout audits, policy verification, insight derivation or the artifact failure policy. The model supplies JSON modules; the host owns every shell, control, theme and grading gate.
 license: AGPL-3.0-only
 ---
 
 # Interactive artifact
 
-An artifact is not a quiz card and not a static paragraph with a slider bolted on. It is a
-compact interactive workbench where one causal relationship becomes visible the moment a
-learner changes a control.
+An artifact is not a quiz card, a static diagram with a slider, or a model-authored web page.
+AlphaLearn has two artifact kinds sharing one host-owned shell contract:
 
-This skill codifies the structure taken from the Deep-ML interactive workbench reference
-(`DeepSeek-V4_Hybrid_Attention_Interactive_Workbench.html`, 158 KB single file) and adapts it
-to AlphaLearn's stricter offline/verification contract.
+- **`explain`** — an opt-in interactive instrument where one causal relationship becomes visible
+  when a control changes.
+- **`game`** — a short deterministic decision game (3–5 decisions, 60–120 seconds) that makes a
+  concept consequential in play.
+
+The model authors only a JSON module validated by Zod. The host supplies the card, warm-dark
+theme, seeded kernel, action bar, HUD, accessibility, reduced-motion support, CSP and
+verification. The verified document is cached and served from an opaque-origin sandboxed
+iframe. There is no static fallback: a failed forge shows the exact failure copy and records
+`game.failed` / `artifact.failed`; the lesson still clears through its checks.
 
 ## When to use
 
-Use this skill whenever a generated HTML artifact is authored, briefed, or reviewed:
+Use this skill when touching:
 
-- coding-agent prompts for `buildArtifact` (`lib/ai/artifact.ts`);
-- the instrument brief prompt (`lib/ai/brief.ts`);
-- fallback artifact HTML (`lib/artifact/spec.ts`);
-- verification rules (`lib/artifact/verify.ts`);
-- human or model review of a forged artifact.
+- artifact prompts and schemas (`lib/ai/artifact.ts`, `lib/ai/game.ts`,
+  `lib/artifact/explain-spec.ts`, `lib/artifact/game-spec.ts`);
+- host shells and runtime contracts (`lib/artifact/explain-shell.ts`,
+  `lib/artifact/game-shell.ts`, `lib/artifact/stage-layout.ts`);
+- briefs and forging (`lib/ai/brief.ts`, `lib/artifact/game-brief.ts`,
+  `lib/artifact/forge.ts`, `lib/server/artifact.ts`);
+- audits and verification (`lib/artifact/explain-audit.ts`, `lib/artifact/game-audit.ts`,
+  `lib/artifact/verify.ts`, `lib/artifact/verify-game.ts`);
+- game insight (`lib/artifact/insight.ts`) or the lesson/diagnostic/final/explore game UI.
 
-Do not use it for grading logic. The widget never owns correctness, scores, or progression.
+Do not use it for grading logic. Artifacts never own correctness, scores or progression.
 
-## What the Deep-ML reference does well
+## Module contracts
 
-The reference is a single self-contained HTML file with inline CSS and JavaScript. Patterns
-worth keeping:
+### Explain module
 
-1. **Product shell, not a document dump.** A top bar carries a small class/style label, a
-   clear title and a one-line purpose statement. A side navigation / phase rail shows where
-   the learner is and how the blocks relate.
-2. **Workspace layout.** A wide primary work surface (visualisation, diagram, console or
-   editable explanation) sits next to a narrower control/inspection panel. Metrics appear as
-   compact numeric tiles, not buried in prose.
-3. **Dense but readable typography.** Small monospace uppercase labels, one strong heading,
-   generous body line-height, warm dark palette, hairline borders, restrained accent colour.
-   No gradients, emoji, decorative illustration or hype.
-4. **Worked math inline in the flow.** Equations sit inside the explanation with short
-   numbered reasoning steps and named variables, not as a separate wall of formulas.
-5. **State is always visible.** Every control shows its current value, and a live readout or
-   state panel updates as the learner manipulates it. Input and consequence are on screen at
-   once.
-6. **Progressive disclosure.** Tabs, collapsible sections or numbered parts split reading,
-   manipulation and reflection into digestible blocks instead of one long scroll.
-7. **A clear action loop.** Reset, run/step and inspect are distinct actions; the learner can
-   try, observe, retry and compare without reloading or losing context.
-8. **Progress feeling without dark patterns.** Completion ticks or step markers show what
-   has been visited. No streaks, coins, loss framing or fake urgency.
+```jsonc
+{
+  "copy": {
+    "title": "…",
+    "subtitle": "…",
+    "predictionResult": "shown only after the first change or step",
+    "relationTitle": "…",
+    "relationSteps": ["2–4 numbered lines"],
+    "notice": "one or two neutral sentences"
+  },
+  "readouts": [{ "key": "velocity", "label": "Carried velocity", "unit": "optional" }],
+  "rules": "({ init, setParam, step, getState, describe? })",
+  "render": "function (stage, state, view) { … }"
+}
+```
 
-## What must change for AlphaLearn
+- `rules` is a pure JS expression. `init()` returns the initial plain-object state;
+  `setParam(state, name, value)` returns the next state; `step(state)` returns the next state;
+  `getState(state)` returns numeric keys covering every brief probe; optional `describe(state)`
+  returns one short live sentence.
+- `render(stage, state, view)` draws into the supplied stage element. `view` has
+  `{ steps, parameters, lastAction }`.
 
-The reference loads Google Fonts, KaTeX and CDN libraries. AlphaLearn artifacts are verified
-inside an iframe with `default-src 'none'`, `connect-src 'none'` and no network. Therefore:
+### Game module
 
-- One complete HTML document. All CSS and JS inline. No external fonts, scripts, images,
-  stylesheets, KaTeX/MathJax, embeds or module imports.
-- No `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `localStorage`, cookies or
-  navigation.
-- No `Math.random` and no state derived from `Date`; two `reset()` calls must produce
-  byte-identical state.
-- No console output and no uncaught errors.
-- Content must fit without horizontal scrolling at 1024px and at 380px.
-- Use system fonts (`ui-serif`/`ui-sans-serif`/`ui-monospace`) and Unicode math
-  (`×`, `÷`, `Δ`, `β`, `θ`, `√`, superscripts/subscripts in `<sup>`/`<sub>` or `_`/`^` text).
-- Every interactive control is a real `<input>`, `<button>` or `<select>` with a label and
-  keyboard access.
+```jsonc
+{
+  "copy": {
+    "title": "…",
+    "subtitle": "…",
+    "goal": "…",
+    "howTo": "…",
+    "resultWon": "…",
+    "resultLost": "…"
+  },
+  "knowledge": [
+    { "id": "K1", "statement": "…", "source": "optional" }
+  ],
+  "policies": {
+    "informed": ["action", "…", "…"],
+    "misconception": ["action", "…", "…"]
+  },
+  "rules": "({ init, actions, apply, status, tags, progress?, phase?, describe? })",
+  "render": "function (stage, state, view) { … }"
+}
+```
 
-## Required structure (in prompt and review)
+- 1–4 knowledge rules `K1..`; 3–5 actions per policy.
+- `init(seed)` is deterministic for the seed; `actions(state)` returns 1–6
+  `{ id, label, detail? }` entries while playing; `apply(state, actionId)` returns the next state;
+  `status(state)` returns `"playing" | "won" | "lost"`.
+- `tags(state, actionId)` returns knowledge tags (for example `"K1:follow"` or `"K2:violate"`).
+  The informed policy must win and its trace must contain every `K<n>:follow`. The misconception
+  policy must end `lost` (or at least not `won`) and contain every `K<n>:violate`.
+- Same seed means same state and trace. No randomness, time, network, storage or DOM outside
+  the stage.
+- `render(stage, state, view)` receives `{ turn, status, progress, phase, lastActionId,
+  lastActionLabel }`. In a blind game `status` is always `"playing"` until the host grades.
 
-Build the document as a compact interactive workbench:
+## Stage layout contract (both kinds)
 
-1. **Header**
-   - small uppercase kicker (e.g. `Interactive lab` or the domain area);
-   - `<h1>` naming the concept;
-   - one-sentence causal claim from the brief;
-   - a small status pill showing `ready`, `stepped` or similar current state.
-2. **Workspace grid** (CSS grid; two columns at >= 760px, single column below)
-   - **Stage**: the main visual (SVG or Canvas) showing the mechanism; it must visibly change
-     when parameters change and when `step()` advances. Include labelled axes, markers or a
-     legend so the direction of change is readable without a table.
-   - **Control panel**: one labelled range input per brief parameter, each showing its live
-     numeric value and unit; an explicit **Step** button, **Reset** button and, when useful,
-     a **Compare / hold** control. Buttons call the harness API, not hidden state.
-3. **Live readout tiles**: 2–4 metric tiles with monospace numbers that update on every
-   change. At least one tile shows the probe keys named in the brief (for example
-   `velocity`, `step`, `distance`) so the causal relationship is explicit.
-4. **Prediction card**: the brief's prediction question shown before or beside the first
-   interaction, with a plain one-line reveal after the learner steps or changes a parameter.
-   Never hide the controls behind an answer gate.
-5. **Worked relation block**: one compact equation or recurrence from the concept, typeset
-   with Unicode/HTML, plus 2–4 numbered steps explaining what changes what. Highlight the
-   variable that the controls manipulate.
-6. **What to notice**: one or two short neutral sentences, generated from the current state
-   or fixed to the claim, describing the relation just observed (for example "Higher beta
-   carries more of the previous step forward"). Update it after a step when practical.
-7. **State / console strip**: a compact monospace readout or JSON-like state summary, or a
-   short event trace of the last action. This is the learner's inspection window, not a
-   debugging dump.
+The renderer draws one responsive inline SVG:
 
-Keep the whole page focused: one relationship, one visual, one prediction, no more than the
-brief's 1–3 parameters. If the brief has a misconception, let the controls demonstrate what
-would happen under that misconception (for example a comparison marker) without building a
-second app.
+- `viewBox="0 0 640 380"`, `width="100%"`, `role="img"`, accessible `aria-label`;
+- one group `data-alphalearn-role="scene"` containing a large background panel `rect` and every
+  scene mark inside it;
+- one separate group `data-alphalearn-role="readouts"` below or above the scene, never
+  overlapping it.
 
-## Visual language for AlphaLearn artifacts
+The host checks geometry in Chromium at desktop and narrow widths:
 
-Use the host's warm-dark tokens so an embedded artifact belongs to the session page:
+- the scene panel fits and is the dominant element;
+- every scene mark stays inside the scene panel;
+- the readout band is disjoint from the scene and inside the stage;
+- no horizontal overflow, clipping or console errors at 1024px and 380px.
+
+Controls, sliders, action buttons, state strips and progress live in the **host shell**, never
+inside the game/explain SVG. Readouts that are not in the scene belong in the readouts group.
+Do not place input controls, long prose or scrolling panels in the stage.
+
+## Visual language
+
+The host shell owns the theme and matching warm-dark tokens:
 
 - canvas `#121117`, panel `#1f1e23`, raised `#2e2d33`;
 - ink `#f7f6f3`, muted `#a8a6b0`, faint `#85838e`;
 - accent `#d7b56d`, success `#52b788`, warning `#e3aa5f`, danger `#e37b76`;
 - hairline borders `rgba(255,255,255,0.08)` / stronger `rgba(255,255,255,0.16)`;
-- radius 10–14px on panels, 8px on controls; no shadows heavier than a subtle top highlight;
-- sans-serif body, serif or strong sans heading, monospace labels and numbers;
-- motion: transitions only on value/colour changes, respect `prefers-reduced-motion`.
+- radii 10–14px on cards, 8px on controls; no heavy shadows, gradients or decoration.
 
-The older `#14120f` palette is acceptable only for legacy artifacts; new prompts must use
-the tokens above.
+Renderers should draw quiet, labelled scenes with explicit values and clear cause and effect,
+using Inter-style sans labels and monospace for numbers. Avoid decorative filler and raw HTML.
 
-## Harness contract (non-negotiable)
+## Security and determinism rules
 
-Expose exactly these methods on `window.__alphalearn` before any interaction:
+Modules are rejected if they contain:
 
-- `reset()` — restore the initial parameter values and step index, redraw, and reset every
-  readout to the same bytes every time;
-- `setParam(name, value)` — set a named parameter (clamp to its range) and redraw without
-  advancing the step;
-- `step()` — advance the simulation by one fixed increment and redraw; must stay fast (60
-  steps under 900ms) and never depend on wall-clock time;
-- `getState()` — return a plain JSON-serialisable object whose numeric fields include every
-  key named by the brief's probes.
+- `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, storage,
+  cookies or navigation;
+- `Math.random`, `Date`, `performance.now`, timers (`setTimeout`, `setInterval`,
+  `requestAnimationFrame`), dynamic evaluation (`eval`, `Function`) or imports;
+- external URLs, `</script>`, model-drawn interactive controls (`button`, `input`, `select`,
+  `textarea`, `a`) in the renderer or `innerHTML`/`outerHTML`/`insertAdjacentHTML` writes;
+- access to host globals or parent DOM.
 
-The verifier calls these directly, before any click. Controls must also call the same
-internal functions so keyboard and pointer interaction stay in sync with the harness.
+The host runtime wraps the rules and renderer, exposes only its harness API for verification,
+and posts a structured snapshot to its parent. Grading always happens on the server from the
+replayed trace.
 
-## Verification and fallback
+## Verification and failure
 
-`forgeArtifact` sanitizes the document (rejects external URLs, external scripts, `@import`,
-network APIs and oversized files), then runs it in Chromium:
+Forge runs up to three attempts per artifact:
 
-- the harness exists and exposes all four methods;
-- two resets produce identical state;
-- 60 steps complete within the time budget;
-- every probe in the brief moves in its claimed direction (or changes);
-- no console errors, no network requests;
-- no horizontal scroll at 1024px or 380px.
+1. Build the strict-schema JSON module (repair receives explicit failures and the previous
+   module).
+2. Static audit of the module and wrapped HTML.
+3. Playwright verification:
+   - explain: harness methods, deterministic reset, 60-step budget, each causal probe moves in
+     its claimed direction, layout, console, network, reduced motion;
+   - game: harness methods, deterministic reset on several seeds, informed and misconception
+     policy replays, statuses, exact tag coverage, distinct insight summaries, blind leak
+     checks, layout, console, network, reduced motion.
+4. Cache only verified documents under a content key including brief, model, prompt version,
+   kind, shell version and `blind`.
 
-If verification fails after the attempt cap, the host shows the static fallback diagram
-instead. Never show an unverified document, and never weaken verification to let a visually
-nice artifact through. On a repair attempt, fix every failure listed while preserving the
-working structure.
+When the cap is reached there is **no static fallback**. The UI shows exactly:
+
+> We couldn't build an interaction for this lesson. We'll fix this in the next version and get
+> back to you.
+
+The host records `game.failed` (games) or `artifact.failed` (explain) with key, node, exact
+verifier failures, attempts, model and prompt version. Untested artifacts are never shown, and
+the lesson still clears through its checks.
+
+## Game insight
+
+Every graded run derives a deterministic readable insight from the actual trace:
+
+- the outcome and consequence in plain language;
+- the decisive chosen move and turn;
+- the same-seed counterfactual from the informed policy (which action it would choose at the
+  first divergence and why it meets the goal);
+- the named knowledge rule pattern (`K<n>:follow` or `K<n>:violate`) with its statement.
+
+Only ambiguous traces (tied top rules or an untagged loss) may ask a model to interpret a
+restricted candidate set; it cannot invent a pattern. The learner confirms or corrects the
+reading, and a correction feeds the lesson's repair note. Insight never reveals a fresh game's
+answer before the learner plays it.
 
 ## Authoring checklist
 
-- [ ] Single self-contained HTML with inline CSS and JS; zero external references.
-- [ ] Header states concept and causal claim.
-- [ ] Workspace has a changing visual, labelled controls with live values, Step and Reset.
-- [ ] Readout tiles include every probe key; worked relation and numbered steps are present.
-- [ ] Prediction card and "what to notice" state the relation without hype.
-- [ ] `window.__alphalearn` exposes `reset`, `setParam`, `step`, `getState`.
-- [ ] Deterministic: no `Math.random`, no `Date`-dependent state, no console output.
-- [ ] Responsive at 380px and 1024px; keyboard reachable; reduced-motion safe.
-- [ ] Looks like part of AlphaLearn: warm-dark tokens, restrained accent, quiet panels.
+- [ ] Module matches the strict Zod schema for its kind.
+- [ ] Renderer draws `viewBox="0 0 640 380"` with `scene` and `readouts` role groups and no controls.
+- [ ] Scene marks stay inside the scene panel; readouts never overlap the scene.
+- [ ] Rules are pure, deterministic and free of timers, randomness, wall-clock, storage and network.
+- [ ] Game: every rule appears as `follow` in the informed trace and `violate` in the misconception trace.
+- [ ] Game: informed wins, misconception loses or stays short; trace insight summaries differ.
+- [ ] Blind game leaks no status, outcome copy, tags or correctness before host grading.
+- [ ] Copy uses plain, neutral language with no hype, shaming or fake urgency.

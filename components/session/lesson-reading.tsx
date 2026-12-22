@@ -1,29 +1,16 @@
 import type { LessonReading } from "@/lib/domain/schemas";
-import { highlightSegments, keyTermFor } from "@/lib/lesson/reading";
+import { InlineMath, MathBlock, MathText } from "@/components/session/math-text";
 
 /** Render prose with highlighted key terms plus worked equations and a glossary. */
 export function LessonReadingContent({ reading }: { reading: LessonReading }) {
   const terms = reading.keyTerms ?? [];
-  const termLabels = terms.map((entry) => entry.term);
   const equations = reading.equations ?? [];
 
   return (
     <div className="mt-3 max-w-2xl space-y-3 text-[0.9375rem] leading-relaxed text-ink-muted">
       {reading.paragraphs.map((paragraph, index) => (
         <p key={index}>
-          {highlightSegments(paragraph, termLabels).map((segment, segmentIndex) =>
-            segment.highlight ? (
-              <mark
-                key={segmentIndex}
-                className="term-mark"
-                title={keyTermFor(segment.text, terms)?.meaning}
-              >
-                {segment.text}
-              </mark>
-            ) : (
-              <span key={segmentIndex}>{segment.text}</span>
-            ),
-          )}
+          <MathText text={paragraph} terms={terms} />
         </p>
       ))}
 
@@ -37,7 +24,7 @@ export function LessonReadingContent({ reading }: { reading: LessonReading }) {
                   {equation.title}
                 </span>
               </figcaption>
-              <p className="equation-expression">{equation.expression}</p>
+              <MathBlock latex={equation.latex} fallback={equation.expression} />
               <ol className="mt-3 space-y-2 border-t border-border pt-3">
                 {equation.steps.map((step, stepIndex) => (
                   <li key={stepIndex} className="flex gap-3">
@@ -45,25 +32,27 @@ export function LessonReadingContent({ reading }: { reading: LessonReading }) {
                       {stepIndex + 1}
                     </span>
                     <span className="min-w-0">
-                      <code className="block break-words font-mono text-[0.8125rem] text-ink">
-                        {step.expression}
-                      </code>
+                      <span className="block break-words font-mono text-[0.8125rem] text-ink">
+                        <InlineMath latex={step.latex} fallback={step.expression} />
+                      </span>
                       <span className="mt-0.5 block text-xs leading-relaxed text-ink-faint">
-                        {step.note}
+                        <MathText text={step.note} terms={terms} />
                       </span>
                     </span>
                   </li>
                 ))}
               </ol>
               {equation.variables.length > 0 ? (
-                <dl className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+                <dl className="equation-vars mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
                   {equation.variables.map((variable) => (
                     <div
                       key={`${variable.symbol}:${variable.meaning}`}
-                      className="rounded-md border border-border bg-background/40 px-2.5 py-1.5"
+                      data-var={variable.symbol}
+                      tabIndex={0}
+                      className="equation-var rounded-md border border-border bg-background/40 px-2.5 py-1.5"
                     >
                       <dt className="inline font-mono text-[0.75rem] text-accent">
-                        {variable.symbol}
+                        <InlineMath latex={variable.latex} fallback={variable.symbol} />
                       </dt>
                       <dd className="ml-1.5 inline text-xs text-ink-muted">{variable.meaning}</dd>
                     </div>
@@ -81,19 +70,7 @@ export function LessonReadingContent({ reading }: { reading: LessonReading }) {
             <li key={index} className="flex gap-2">
               <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" aria-hidden="true" />
               <span>
-                {highlightSegments(point, termLabels).map((segment, segmentIndex) =>
-                  segment.highlight ? (
-                    <mark
-                      key={segmentIndex}
-                      className="term-mark"
-                      title={keyTermFor(segment.text, terms)?.meaning}
-                    >
-                      {segment.text}
-                    </mark>
-                  ) : (
-                    <span key={segmentIndex}>{segment.text}</span>
-                  ),
-                )}
+                <MathText text={point} terms={terms} />
               </span>
             </li>
           ))}

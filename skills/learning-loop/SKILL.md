@@ -176,18 +176,28 @@ Build the smallest dependency path from the current profile to the agreed goal.
 A lesson step is:
 
 1. a short reading block with worked equations (2–5 numbered steps plus a variable glossary)
-   and 2–5 highlighted key terms;
-2. one interactive artifact or worked example;
-3. two or three checks ordered from recognition to application or transfer;
-4. practice where appropriate.
+   and 2–5 highlighted key terms; render math with KaTeX on the server, write inline math in
+   `$...$` and display math in `$$...$$`, and wrap glossary terms in backticks;
+2. one prefetched deterministic decision game (3–5 decisions, about 60–120 seconds, untimed);
+3. an optional explain instrument behind an explicit opt-in button;
+4. two or three checks ordered from recognition to application or transfer;
+5. practice where appropriate.
 
-The node clears only when **every check in the active package has a correct attempt**. A correct
-check returns its explanation and a plain insight naming the capability, tier and progress. A
-miss returns the rationale, explanation, a repair note and an insight naming the specific
-misconception; the node stays open and the remaining checks continue. If every check has been
-tried and at least one missed, build a fresh package of checks; the node clears only when every
-fresh check passes. Never erase the earlier miss. Use progressive hints in practice, never in
-the diagnostic or final.
+The node clears only when **every check in the active package has a correct attempt AND the
+decision game's goal is met**. A correct check returns its explanation and a plain insight
+naming the capability, tier and progress. A miss returns the rationale, explanation, a repair
+note and an insight naming the specific misconception; the node stays open and the remaining
+checks continue. If every check has been tried and at least one missed, build a fresh package
+of checks; the node clears only when every fresh check passes. Never erase the earlier miss.
+If a game fails to verify, or the learner has not met its goal after three failed runs, offer
+"let the checks decide": the node then clears on its checks alone. Use progressive hints in
+practice, never in the diagnostic or final.
+
+Every finished game returns trace-grounded insight: the chosen move, its consequence, the
+same-seed counterfactual from the informed policy and the named knowledge rule the trace
+supports. Only ambiguous traces may ask a model to pick from deterministic candidates; the
+learner confirms or corrects the reading, and a correction feeds repair text. No currency,
+streaks, shaming copy or marks for correct answers; gamification is mastery-only.
 
 Adapt the entry challenge from trial and error, not completion percentage. A clean sweep on the
 previous cleared node in the same strand raises the next lesson's entry tier by one (cap 5); a
@@ -208,19 +218,25 @@ Useful activity types:
 
 For generated interactive artifacts (see `skills/interactive-artifact/SKILL.md`):
 
-1. write a brief: objective, causal relationship, controls, prediction, misconception,
-   success criteria;
-2. generate one compact interactive workbench, self-contained in a single HTML document with
-   inline CSS/JS: header with causal claim, workspace stage and labelled controls, live readout
-   tiles, prediction card, worked relation with numbered steps, what-to-notice line and state
-   strip; no external fonts, libraries, URLs or network APIs; warm-dark host tokens;
-3. run it in a sandbox with no network or host access;
-4. verify initial render, controls, reset, deterministic replay, causal/ablation behaviour,
-   layout at desktop and narrow widths, reduced motion, console errors and request failures;
-5. review screenshots for legibility and truth when possible;
-6. repair up to a fixed cap, then fall back to a safe static explanation.
-
-Never show an untested artifact.
+1. write or derive a brief for the kind: `explain` (objective, causal relationship, controls,
+   probes, prediction, misconception, success criteria) or `game` (node objective, key points
+   and checks, never raw learner history);
+2. have the model author one validated JSON module — copy plus pure rules expression and stage
+   renderer; the host owns the card, controls, seeded kernel, HUD, accessibility, warm-dark
+   theme and CSP, and the renderer follows the shared 640×380 scene-plus-readouts layout;
+3. audit the module for forbidden APIs (timers, randomness, wall-clock, network, storage,
+   dynamic evaluation, host access, model-drawn controls) before wrapping it;
+4. verify in a real browser: explain checks deterministic reset, parameter probes, 60-step
+   budget and layout; game replays both informed and misconception policies from the seed and
+   requires informed to win, misconception to lose or stay short, every knowledge rule to
+   appear as `K:follow` in the informed trace and `K:violate` in the misconception trace,
+   determinism across seeds, distinct insights, blind-game leak checks, geometry, console,
+   network and reduced motion;
+5. repair with exact verifier failures up to a fixed cap, and cache only verified documents;
+6. on failure show "We couldn't build an interaction for this lesson. We'll fix this in the
+   next version and get back to you." and record `game.failed` or `artifact.failed` with the
+   exact failures. Never show an untested artifact and never substitute a static fallback;
+   the node can still clear through its checks.
 
 ## Phase 5 — Reveal and infer
 
@@ -287,10 +303,12 @@ erase the original attempt.
 When all critical nodes are cleared, run an unseen timed final:
 
 - scale time to the number of critical nodes (about 90 seconds per node, 5–20 minutes);
-- include integration/transfer items and short written reasoning;
+- include integration/transfer items, short written reasoning and one composite three-phase
+  decision game spanning the critical nodes;
 - no hints or feedback until submission;
 - pass only when every critical node meets its target tier with at least one application or
-  transfer demonstration and no unresolved critical misconception.
+  transfer demonstration, no unresolved critical misconception, and the composite game's
+  informed line meets its goal (its misconception line ends short).
 
 Failures reopen only affected nodes with fresh items. Never reset the whole path.
 
@@ -299,14 +317,17 @@ learner decides whether to take them.
 
 ## Phase 9 — Explore
 
-Offer:
+Offer optional harder side-quest decision games after the required path is done; they never
+gate the chapter or reopen the final:
 
 - deeper in the same area;
 - broader adjacent areas;
 - an applied project;
 - a related goal as a linked new session.
 
-Carry memory only under the learner's chosen policy. Always allow a fresh start.
+Every game is mastery-only: no currency, streak loss, timers, shaming copy or marks for raw
+correct answers. Carry memory only under the learner's chosen policy. Always allow a fresh
+start.
 
 ## Persistent memory
 

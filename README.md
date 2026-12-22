@@ -20,11 +20,15 @@ tier 1, ramps upward, 20-minute default with 15/30-minute options, capped at 2 w
 numeric items per sitting), the evidence-based profile and calibration checkpoint, a
 goal-conditioned path with a visible diff, lessons whose readings include worked equations and
 highlighted key terms and whose nodes clear only when every check passes, trial-and-error
-adaptive challenge tiers, per-action insight, the verified artifact forge, the timed final
-review, the report and optional side quests. Persistent carry memory, labelled patterns behind
-evidence thresholds, gated advanced analysis, 24-hour warm-ups and spaced or skip-triggered
-untimed reviews are also in place. The same loop is available as a portable skill, and the
-artifact workbench structure is codified in `skills/interactive-artifact/SKILL.md`.
+adaptive challenge tiers, per-action insight, the verified artifact forge (host-wrapped
+`explain` instruments and deterministic `game` modules with policy replay and knowledge-tag
+checks), the timed final review, the report and optional side quests. Persistent carry memory,
+labelled patterns behind evidence thresholds, gated advanced analysis, 24-hour warm-ups and
+spaced or skip-triggered untimed reviews are also in place. Lesson reading renders KaTeX math
+server-side with backtick term highlighting and no client KaTeX bundle. The interface groups
+the eleven internal phases into the three learner stages Diagnose, Learn and Prove. The same
+loop is available as a portable skill, and the artifact module contract is codified in
+`skills/interactive-artifact/SKILL.md`.
 
 Model calls go through an OpenAI-compatible gateway that always sends the JSON Schema contract
 in the prompt, validates locally, strips null optional keys, applies boundary normalizers for
@@ -73,6 +77,7 @@ ALPHALEARN_LIVE_PROVIDER=1 npx vitest run tests/unit/provider-live.test.ts
 ## Licensing
 
 AlphaLearn is licensed under AGPL-3.0-only. The project reuses selected code from
-LearnHarness (AGPL-3.0) and may reuse MIT-licensed code from Game-Anything, OpenUI or
-Manim. Third-party notices will be recorded before public release. See
-[docs/adr/0003-licensing-and-reuse.md](docs/adr/0003-licensing-and-reuse.md).
+LearnHarness (AGPL-3.0) and adapts the deterministic kernel, policy replay and knowledge-tag
+verification contract from [Game-Anything](https://github.com/HKUDS/Game-Anything) (MIT).
+The full MIT notice and provenance are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md);
+the reuse policy is in [docs/adr/0003-licensing-and-reuse.md](docs/adr/0003-licensing-and-reuse.md).

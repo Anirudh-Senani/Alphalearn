@@ -4,6 +4,8 @@ import { AppChrome } from "@/components/shell/app-chrome";
 import { MotionObserver } from "@/components/shell/motion-observer";
 import { getDataDir, getSessionStore } from "@/lib/server/store";
 
+import "katex/dist/katex.min.css";
+
 import "./globals.css";
 
 export const dynamic = "force-dynamic";

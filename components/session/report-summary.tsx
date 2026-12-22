@@ -7,6 +7,7 @@ import {
   continueToExploreAction,
   type ReportActionState,
 } from "@/app/sessions/[id]/report-actions";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: ReportActionState = { status: "idle" };
 
@@ -75,8 +76,8 @@ export function ReportSummary(props: ReportViewProps) {
       <section className="quiet-panel p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="mono-label">Phase</p>
-            <h2 className="serif-title mt-1.5 text-2xl">Report</h2>
+            <p className="mono-label">Prove</p>
+            <h2 className="serif-title mt-1.5 text-2xl">{HANDOFF_COPY.report.heading}</h2>
           </div>
           <span
             className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] ${

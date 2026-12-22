@@ -8,6 +8,7 @@ import {
   generatePathAction,
   type PathActionState,
 } from "@/app/sessions/[id]/path-actions";
+import { HANDOFF_COPY } from "@/lib/domain/handoff";
 
 const initialState: PathActionState = { status: "idle" };
 
@@ -24,12 +25,10 @@ export function PathStart({
 
   return (
     <section className="quiet-panel p-6">
-      <p className="mono-label">Phase</p>
-      <h2 className="serif-title mt-1.5 text-2xl">Path</h2>
+      <p className="mono-label">{HANDOFF_COPY.route.stage}</p>
+      <h2 className="serif-title mt-1.5 text-2xl">{HANDOFF_COPY.route.heading}</h2>
       <p className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
-        The planner reads the profile and the checkpoint, then builds the smallest route from what
-        the evidence supports to the goal you accepted. Each node says why it is there. Nothing is
-        timed.
+        {HANDOFF_COPY.route.body}
       </p>
 
       <dl className="mt-5 grid max-w-md grid-cols-2 gap-3 text-xs">
