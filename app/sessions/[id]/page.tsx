@@ -8,6 +8,7 @@ import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagn
 import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
 import { ExploreWorkbench } from "@/components/session/explore-workbench";
 import { FinalFailed } from "@/components/session/final-failed";
+import { FinalGameStage } from "@/components/session/final-game";
 import { FinalStart } from "@/components/session/final-start";
 import { FinalWorkbench } from "@/components/session/final-workbench";
 import { LessonStart } from "@/components/session/lesson-start";
@@ -40,6 +41,9 @@ import { loadFinal } from "@/lib/server/final";
 import { loadExplore } from "@/lib/server/explore";
 import { loadReport } from "@/lib/server/report";
 import { loadLearn } from "@/lib/server/lesson";
+import { buildGamePanelView } from "@/lib/server/game";
+import { loadContextGame } from "@/lib/server/artifact";
+import { readGameGate } from "@/lib/lesson/game";
 import { loadMemory } from "@/lib/server/memory";
 import { loadPath } from "@/lib/server/path";
 import { buildRefreshView } from "@/lib/server/refresh";
@@ -123,6 +127,22 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         attempt.answer.kind !== "unanswered" &&
         !attempt.telemetry.skipped,
     ).length ?? 0;
+  const diagnosticGame =
+    session.phase === "diagnostic" ? await loadContextGame(session.id, "diagnostic") : null;
+  const diagnosticGameGate = readGameGate(events, { context: "diagnostic" });
+  const diagnosticGameView =
+    session.phase === "diagnostic"
+      ? buildGamePanelView({
+          outcome:
+            diagnosticGame?.outcome.kind === "game" ? diagnosticGame.outcome : null,
+          gate: diagnosticGameGate,
+          context: "diagnostic",
+        })
+      : null;
+  const diagnosticGameGraded =
+    diagnosticGameGate.absent ||
+    diagnosticGameGate.failed !== null ||
+    diagnosticGameGate.runs.length > 0;
   const diagnosticInsightLines = diagnostic
     ? diagnosticInsights({
         attempts: diagnostic.record.attempts,
@@ -169,6 +189,17 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     exploreLoaded?.active && exploreLoaded.path
       ? exploreLoaded.path.nodes.findIndex((node) => node.id === exploreLoaded.active!.node.id) + 1
       : 0;
+  const finalGame =
+    session.phase === "final" ? await loadContextGame(session.id, "final") : null;
+  const finalGameGate = readGameGate(events, { context: "final" });
+  const finalGameView =
+    session.phase === "final" && finalLoaded?.record.review && !finalLoaded.record.completed
+      ? buildGamePanelView({
+          outcome: finalGame?.outcome.kind === "game" ? finalGame.outcome : null,
+          gate: finalGameGate,
+          context: "final",
+        })
+      : null;
   const finalRequired =
     finalLoaded?.path?.nodes.filter((node) => node.kind !== "optional") ?? [];
   const finalNodes = finalRequired.map((node) => ({
@@ -194,8 +225,29 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const artifactView: LessonArtifactView | null = learnLoaded?.artifact
     ? toLessonArtifactView(learnLoaded.artifact.outcome)
     : null;
+  const learnGame =
+    learnLoaded?.node && learnLoaded.gameGate
+      ? buildGamePanelView({
+          outcome:
+            learnLoaded.game?.outcome.kind === "game" ? learnLoaded.game.outcome : null,
+          gate: learnLoaded.gameGate,
+          context: learnLoaded.node.kind === "optional" ? "quest" : "lesson",
+          nodeId: learnLoaded.node.id,
+        })
+      : null;
   const questArtifact: LessonArtifactView | null = exploreLoaded?.active?.artifact
     ? toLessonArtifactView(exploreLoaded.active.artifact.outcome)
+    : null;
+  const questGame = exploreLoaded?.active
+    ? buildGamePanelView({
+        outcome:
+          exploreLoaded.active.game?.outcome.kind === "game"
+            ? exploreLoaded.active.game.outcome
+            : null,
+        gate: exploreLoaded.active.gameGate,
+        context: "quest",
+        nodeId: exploreLoaded.active.node.id,
+      })
     : null;
 
   return (
@@ -289,6 +341,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               ungradedCount={ungradedCount}
               itemCount={diagnostic.record.blueprint?.items.length ?? 0}
               insights={diagnosticInsightLines}
+              game={diagnosticGameView}
+              gameGraded={diagnosticGameGraded}
             />
           ) : !diagnostic.record.started || !diagnostic.record.blueprint ? (
             <DiagnosticStart
@@ -361,6 +415,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               lesson={lessonView}
               reading={<LessonReadingContent reading={lessonView.reading} />}
               artifact={artifactView}
+              game={learnGame}
               providerReady={providerReady}
               position={lessonPosition}
               requiredTotal={learnLoaded.requiredTotal}
@@ -454,6 +509,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               lesson={questView}
               reading={<LessonReadingContent reading={questView.reading} />}
               artifact={questArtifact}
+              game={questGame}
               providerReady={providerReady}
               position={questPosition}
               requiredTotal={exploreLoaded.path.nodes.length}
@@ -565,6 +621,15 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               total={finalLoaded.record.review?.items.length ?? 0}
               deadlineAt={finalDeadline}
               nodeLabels={finalNodes.map((node) => node.label)}
+            />
+          ) : finalDeadline &&
+            finalGameView &&
+            finalLoaded.record.review &&
+            finalLoaded.snapshot.currentItem === null ? (
+            <FinalGameStage
+              sessionId={session.id}
+              game={finalGameView}
+              deadlineAt={finalDeadline}
             />
           ) : (
             <FinalStart

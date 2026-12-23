@@ -1,8 +1,9 @@
 import "server-only";
 
 import { proposeLesson } from "@/lib/ai/lesson";
+import { buildGameBrief } from "@/lib/artifact/game-brief";
 import type { LoadedArtifact } from "@/lib/server/artifact";
-import { loadNodeArtifact } from "@/lib/server/artifact";
+import { forgeNodeGame, loadNodeArtifact, logGameForgeError } from "@/lib/server/artifact";
 import { gradeDeterministic } from "@/lib/diagnostic/grading";
 import { readDiagnostic } from "@/lib/diagnostic/state";
 import { newId } from "@/lib/domain/ids";
@@ -23,8 +24,9 @@ import {
   type LessonSnapshot,
 } from "@/lib/lesson/state";
 import { publicLessonCheck, type LessonCheckView } from "@/lib/lesson/view";
+import { readGameGate, type GameContext, type GameGate } from "@/lib/lesson/game";
+import { completeLessonNodeIfReady, withNodeStatus } from "@/lib/server/lesson-progress";
 import { latestPath } from "@/lib/path/state";
-import { readProfile } from "@/lib/profile/state";
 import { budgetedGateway } from "@/lib/server/budget";
 import { getSettingsStore } from "@/lib/server/settings";
 import { getSessionStore } from "@/lib/server/store";
@@ -37,7 +39,11 @@ export interface LoadedLearn {
   path: LearningPath | null;
   node: PathNode | null;
   lesson: LessonSnapshot | null;
+  /** Opt-in explain instrument, when the learner built it. */
   artifact: LoadedArtifact | null;
+  /** Prefetched decision game for the current node. */
+  game: LoadedArtifact | null;
+  gameGate: GameGate | null;
   requiredTotal: number;
   requiredCleared: number;
   /** True when every required node is cleared and the final review is next. */
@@ -71,7 +77,14 @@ export async function loadLearn(sessionId: string): Promise<LoadedLearn | null> 
   // Only an in-progress node resumes its package; a reopened node starts again.
   const lesson =
     node && node.status === "current" ? snapshotLesson(readLesson(events, node.id)) : null;
-  const artifact = node ? await loadNodeArtifact(sessionId, node.id) : null;
+  const artifact = node ? await loadNodeArtifact(sessionId, node.id, "explain") : null;
+  const game = node ? await loadNodeArtifact(sessionId, node.id, "game") : null;
+  const gameGate = node
+    ? readGameGate(events, {
+        context: node.kind === "optional" ? "quest" : "lesson",
+        nodeId: node.id,
+      })
+    : null;
 
   const required = path?.nodes.filter((entry) => entry.kind !== "optional") ?? [];
   const requiredCleared = required.filter((entry) => entry.status === "cleared").length;
@@ -83,6 +96,8 @@ export async function loadLearn(sessionId: string): Promise<LoadedLearn | null> 
     node,
     lesson,
     artifact,
+    game,
+    gameGate,
     requiredTotal: required.length,
     requiredCleared,
     readyForFinal: required.length > 0 && requiredCleared === required.length,
@@ -146,6 +161,25 @@ export async function startLesson(
       reason: `Started the lesson on "${node.label}".`,
     });
   }
+
+  // Prefetch the node's decision game now so it is ready when the reading ends.
+  const context: GameContext = node.kind === "optional" ? "quest" : "lesson";
+  try {
+    await forgeNodeGame(sessionId, nodeId, { blind: false });
+  } catch (error) {
+    try {
+      const brief = buildGameBrief({ node, lesson, scope: diagnostic.scope });
+      await logGameForgeError(sessionId, {
+        context,
+        nodeId,
+        brief,
+        blind: false,
+        message: error instanceof Error ? error.message : "The game forge failed.",
+      });
+    } catch {
+      // The lesson remains usable through its checks even if logging fails.
+    }
+  }
 }
 
 export interface LessonAnswer {
@@ -163,6 +197,13 @@ export interface LessonResult {
   /** One plain sentence describing what this attempt shows. */
   insight: string;
   completedNode: boolean;
+  /** Every check in the package has a correct attempt. */
+  checksSolved: boolean;
+  /** Checks are solved but the decision game goal still blocks clearing. */
+  gamePending: boolean;
+  gameGateOpen: boolean;
+  failedRuns: number;
+  needsDecision: boolean;
   needsFreshChecks: boolean;
   /** True when the whole package was right on the first attempt each. */
   cleanSweep: boolean;
@@ -250,43 +291,16 @@ export async function answerLessonCheck(
 
   let completedNode = false;
   // The node clears only when every check in this package has a correct
-  // attempt. One right answer never hides the checks still waiting.
+  // attempt AND the decision game gate is open (goal met, forge failed or the
+  // learner chose "let the checks decide" after three failed runs).
   if (correct && afterAttempt.solved) {
-    const completed = await store.readEvents(sessionId);
-    const alreadyCompleted = completed.some(
-      (event) => event.type === "lesson.step.completed" && event.payload.nodeId === input.nodeId,
-    );
-    if (!alreadyCompleted) {
-      const evidenceIds = readProfile(completed).evidence
-        .filter((evidence) => evidence.sourceAttemptId === attempt.id)
-        .map((evidence) => evidence.id);
-      await store.appendEvent(sessionId, "lesson.step.completed", {
-        nodeId: input.nodeId,
-        evidenceIds,
-      });
-
-      const latest = latestPath(await store.readEvents(sessionId)) ?? path;
-      const cleared = withNodeStatus(latest, input.nodeId, "cleared", new Date().toISOString());
-      await store.appendEvent(sessionId, "path.updated", {
-        path: cleared,
-        reason: `Cleared "${node.label}" after every lesson check passed.`,
-      });
-      await store.updateSession(sessionId, {
-        stats: {
-          ...session.stats,
-          criticalNodesTotal: cleared.nodes.filter((entry) => entry.kind === "critical").length,
-          criticalNodesCleared: cleared.nodes.filter(
-            (entry) => entry.kind === "critical" && entry.status === "cleared",
-          ).length,
-        },
-      });
-    }
-    completedNode = true;
+    completedNode = await completeLessonNodeIfReady(sessionId, input.nodeId);
   }
 
-  const updated = snapshotLesson(
-    readLesson(await store.readEvents(sessionId), input.nodeId),
-  );
+  const refreshedEvents = await store.readEvents(sessionId);
+  const updated = snapshotLesson(readLesson(refreshedEvents, input.nodeId));
+  const context: GameContext = node.kind === "optional" ? "quest" : "lesson";
+  const gate = readGameGate(refreshedEvents, { context, nodeId: input.nodeId });
 
   const chosenMisconception =
     answer.kind === "mcq"
@@ -299,7 +313,9 @@ export async function answerLessonCheck(
       ? cleanSweep
         ? `Clean sweep: all ${total} checks held on the first pass, including ${check.item.capability} at tier ${check.item.tier}. The next node in this strand opens one tier harder.`
         : `Every check is now right after a repair, including ${check.item.capability} at tier ${check.item.tier}. The next node keeps the target tier steady until a clean pass raises it.`
-      : `That check shows ${check.item.capability} at tier ${check.item.tier} is holding. ${updated.correctCount} of ${total} checks are right so far; keep going, the node stays open until every check holds.`
+      : updated.solved
+        ? `Every check is right. The decision game goal is still open, so the node clears once the game goal is met or you let the checks decide after three failed runs.`
+        : `That check shows ${check.item.capability} at tier ${check.item.tier} is holding. ${updated.correctCount} of ${total} checks are right so far; keep going, the node stays open until every check holds and the decision game goal is met.`
     : chosenMisconception
       ? `This miss names a specific wrong model: ${chosenMisconception} The repair below targets it before the next check.`
       : `This miss shows the idea is not yet reliable on a fresh case. The repair below targets it; a package with any miss needs a fresh set before the node clears.`;
@@ -311,6 +327,11 @@ export async function answerLessonCheck(
     repair: record.lesson.repair,
     insight,
     completedNode,
+    checksSolved: updated.solved,
+    gamePending: updated.solved && !gate.open,
+    gameGateOpen: gate.open,
+    failedRuns: gate.failedRuns,
+    needsDecision: gate.needsDecision,
     needsFreshChecks: updated.needsFreshChecks,
     cleanSweep,
     nextCheck: updated.needsFreshChecks ? null : publicLessonCheck(updated.currentCheck),
@@ -322,19 +343,6 @@ export async function answerLessonCheck(
   };
 }
 
-function withNodeStatus(
-  path: LearningPath,
-  nodeId: string,
-  status: PathNode["status"],
-  now: string,
-): LearningPath {
-  return {
-    ...path,
-    revision: path.revision + 1,
-    updatedAt: now,
-    nodes: path.nodes.map((node) => (node.id === nodeId ? { ...node, status } : node)),
-  };
-}
 
 function clampDuration(value: number | undefined): number {
   if (!value || !Number.isFinite(value)) return 0;

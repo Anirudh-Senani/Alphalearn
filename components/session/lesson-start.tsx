@@ -64,14 +64,15 @@ export function LessonStart({
 
       <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-ink-muted">
         {questLabel
-          ? "This side quest is untimed and opens no gate. It has the same reading, interactive and checks as a required lesson, and passing adds the node to the record."
+          ? "This side quest is untimed and opens no gate. It has the same reading, interactive, decision game and checks as a required lesson, and passing adds the node to the record."
           : cleared > 0
             ? HANDOFF_COPY.nextLesson.body
             : HANDOFF_COPY.lesson.body}
       </p>
       <p className="mt-2 max-w-xl text-xs leading-relaxed text-ink-faint">
         Untimed. A missed check brings a repair before the next one, and the node clears only when
-        every check holds. A clean first pass raises the challenge on the next node.
+        every check holds and the decision game goal is met. A clean first pass raises the challenge
+        on the next node.
       </p>
 
       {providerReady ? (

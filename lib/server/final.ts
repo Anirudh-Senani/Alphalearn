@@ -1,6 +1,9 @@
 import "server-only";
 
 import { authorFinalReview } from "@/lib/ai/final";
+import { buildFinalGameBrief } from "@/lib/artifact/game-brief";
+import { forgeContextGame, logGameForgeError } from "@/lib/server/artifact";
+import { readGameGate } from "@/lib/lesson/game";
 import { gradeWritten } from "@/lib/ai/grading";
 import { answerProblem } from "@/lib/diagnostic/answers";
 import { gradeDeterministic, ungradedFallback } from "@/lib/diagnostic/grading";
@@ -107,6 +110,26 @@ export async function startFinal(sessionId: string): Promise<void> {
 
   assertTransition(session.phase, "final");
   await store.updateSession(sessionId, { phase: "final" });
+
+  // Forge the composite three-phase game for this final review.
+  const scope = readDiagnostic(events).scope;
+  if (scope) {
+    const brief = buildFinalGameBrief({ path, scope });
+    try {
+      await forgeContextGame(sessionId, "final", brief, { blind: false });
+    } catch (error) {
+      try {
+        await logGameForgeError(sessionId, {
+          context: "final",
+          brief,
+          blind: false,
+          message: error instanceof Error ? error.message : "The final game forge failed.",
+        });
+      } catch {
+        // The final review still runs on its items if logging fails.
+      }
+    }
+  }
 }
 
 async function authorReview(
@@ -213,7 +236,8 @@ export async function answerFinalItem(
 
   const isLast = loaded.record.attempts.length + 1 >= loaded.record.review.items.length;
   if (timedOut || isLast) {
-    const result = await finalizeFinal(sessionId);
+    const result = await finalizeFinal(sessionId, { allowGamePending: timedOut });
+    if (result.deferred) return { status: "next" };
     return { status: "completed", passed: result.passed };
   }
   return { status: "next" };
@@ -247,7 +271,7 @@ export async function finishFinal(
     await recordFinalAttempt(sessionId, current, answer, input.totalMs ?? 0, new Date());
   }
 
-  const result = await finalizeFinal(sessionId);
+  const result = await finalizeFinal(sessionId, { allowGamePending: true });
   return result.evaluation ?? null;
 }
 
@@ -287,7 +311,8 @@ async function recordFinalAttempt(
 
 async function finalizeFinal(
   sessionId: string,
-): Promise<{ passed: boolean; evaluation: FinalEvaluation | null }> {
+  options: { allowGamePending?: boolean } = {},
+): Promise<{ passed: boolean; evaluation: FinalEvaluation | null; deferred?: boolean }> {
   const store = getSessionStore();
   await gradePendingWritten(sessionId);
 
@@ -299,7 +324,23 @@ async function finalizeFinal(
     return { passed: loaded.record.completed.passed, evaluation: loaded.evaluation };
   }
 
-  const evaluation = evaluateRecord(loaded.record, loaded.path);
+  const events = await store.readEvents(sessionId);
+  const gate = readGameGate(events, { context: "final" });
+  if (gate.forged && !gate.open && !options.allowGamePending) {
+    return { passed: false, evaluation: evaluateRecord(loaded.record, loaded.path), deferred: true };
+  }
+
+  const baseEvaluation = evaluateRecord(loaded.record, loaded.path);
+  const gamePassed = gate.open;
+  const evaluation: FinalEvaluation =
+    baseEvaluation.passed && !gamePassed
+      ? {
+          ...baseEvaluation,
+          passed: false,
+          clearedNodeIds: [],
+          reopenedNodeIds: requiredNodes(loaded.path).map((node) => node.id),
+        }
+      : baseEvaluation;
   await store.appendEvent(sessionId, "final.completed", {
     passed: evaluation.passed,
     clearedNodeIds: evaluation.clearedNodeIds,
@@ -327,7 +368,7 @@ async function finalizeFinal(
   await store.appendEvent(sessionId, "path.updated", {
     path: nextPath,
     reason: evaluation.passed
-      ? "Final review passed; every required node held at its target tier."
+      ? "Final review passed; every required node held at its target tier and the composite game goal was met."
       : `Final review reopened ${evaluation.reopenedNodeIds.length} node${
           evaluation.reopenedNodeIds.length === 1 ? "" : "s"
         }.`,
@@ -350,6 +391,23 @@ async function finalizeFinal(
 
   const finished = await loadFinal(sessionId);
   return { passed: evaluation.passed, evaluation: finished?.evaluation ?? evaluation };
+}
+
+/**
+ * Called after a final-game run or decision so the final completes once the
+ * item set and the composite game are both done. Safe to call repeatedly.
+ */
+export async function finalizeFinalReview(
+  sessionId: string,
+): Promise<{ passed: boolean; evaluation: FinalEvaluation | null; deferred?: boolean } | null> {
+  const loaded = await loadFinal(sessionId);
+  if (!loaded || loaded.session.phase !== "final") return null;
+  if (loaded.record.completed) {
+    return { passed: loaded.record.completed.passed, evaluation: loaded.evaluation };
+  }
+  if (!loaded.record.review) return null;
+  if (loaded.record.attempts.length < loaded.record.review.items.length) return null;
+  return finalizeFinal(sessionId, { allowGamePending: false });
 }
 
 async function gradePendingWritten(sessionId: string): Promise<void> {

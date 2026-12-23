@@ -210,6 +210,174 @@ const artifactModule = {
   ].join("\n"),
 };
 
+const gameModule = {
+  copy: {
+    title: "Tune the step",
+    subtitle: "Balance the momentum coefficient and the learning rate.",
+    goal: "Reach three decisions with stability at 5 or more.",
+    howTo: "Pick one offered action at each decision. The bar shows the current stability.",
+    resultWon: "The run ended with the goal met.",
+    resultLost: "The run ended short of the goal.",
+  },
+  knowledge: [
+    {
+      id: "K1",
+      statement: "A moderate momentum coefficient keeps the effective step controlled.",
+      source: "Course notes on momentum",
+    },
+    {
+      id: "K2",
+      statement: "Lowering the learning rate compensates for a high momentum coefficient.",
+    },
+  ],
+  policies: {
+    informed: ["tune", "lower_lr", "hold"],
+    misconception: ["crank", "raise_lr", "push"],
+  },
+  rules: [
+    "({",
+    "  init: function (seed) {",
+    "    return { turn: 0, stability: 2, seed: seed, finish: null };",
+    "  },",
+    "  actions: function (state) {",
+    "    if (state.finish) return [];",
+    "    if (state.turn === 0) return [",
+    '      { id: "tune", label: "Tune beta", detail: "Choose a moderate coefficient" },',
+    '      { id: "crank", label: "Crank beta", detail: "Push the coefficient high" }',
+    "    ];",
+    "    if (state.turn === 1) return [",
+    '      { id: "lower_lr", label: "Lower lr", detail: "Give the step more room" },',
+    '      { id: "raise_lr", label: "Raise lr", detail: "Push the learning rate up" }',
+    "    ];",
+    "    return [",
+    '      { id: "hold", label: "Hold course", detail: "Keep the settings steady" },',
+    '      { id: "push", label: "Push harder", detail: "Increase the step again" }',
+    "    ];",
+    "  },",
+    "  apply: function (state, actionId) {",
+    "    var next = JSON.parse(JSON.stringify(state));",
+    "    next.turn += 1;",
+    '    if (actionId === "tune") next.stability += 2;',
+    '    if (actionId === "crank") next.stability -= 2;',
+    '    if (actionId === "lower_lr") next.stability += 2;',
+    '    if (actionId === "raise_lr") next.stability -= 2;',
+    '    if (actionId === "hold") next.stability += 1;',
+    '    if (actionId === "push") next.stability -= 2;',
+    '    if (next.turn >= 3) next.finish = next.stability >= 5 ? "won" : "lost";',
+    "    return next;",
+    "  },",
+    "  status: function (state) {",
+    '    if (!state.finish) return "playing";',
+    "    return state.finish;",
+    "  },",
+    "  tags: function (state, actionId) {",
+    "    if (state.turn === 0) {",
+    '      return actionId === "tune" ? ["K1:follow"] : actionId === "crank" ? ["K1:violate"] : [];',
+    "    }",
+    "    if (state.turn === 1) {",
+    '      return actionId === "lower_lr" ? ["K2:follow"] : actionId === "raise_lr" ? ["K2:violate"] : [];',
+    "    }",
+    '    return actionId === "hold"',
+    '      ? ["K1:follow", "K2:follow"]',
+    '      : actionId === "push"',
+    '        ? ["K1:violate", "K2:violate"]',
+    "        : [];",
+    "  },",
+    "  progress: function (state) { return Math.min(1, state.turn / 3); },",
+    '  phase: function (state) { return state.turn === 0 ? "Set" : state.turn === 1 ? "Correct" : "Hold"; },',
+    "  describe: function (state) {",
+    '    return "Stability is " + state.stability + " after " + state.turn + " decisions.";',
+    "  }",
+    "})",
+  ].join("\n"),
+  render: [
+    "function (stage, state, view) {",
+    "  var doc = stage.ownerDocument;",
+    '  var ns = "http://www.w3.org/2000/svg";',
+    '  var svg = doc.createElementNS(ns, "svg");',
+    '  svg.setAttribute("viewBox", "0 0 640 380");',
+    '  svg.setAttribute("role", "img");',
+    '  svg.setAttribute("aria-label", "Stability stage");',
+    '  var scene = doc.createElementNS(ns, "g");',
+    '  scene.setAttribute("data-alphalearn-role", "scene");',
+    '  var panel = doc.createElementNS(ns, "rect");',
+    '  panel.setAttribute("x", "16");',
+    '  panel.setAttribute("y", "16");',
+    '  panel.setAttribute("width", "608");',
+    '  panel.setAttribute("height", "240");',
+    '  panel.setAttribute("rx", "12");',
+    '  panel.setAttribute("fill", "#1f1e23");',
+    '  panel.setAttribute("stroke", "#2e2d33");',
+    "  scene.appendChild(panel);",
+    '  var title = doc.createElementNS(ns, "text");',
+    '  title.setAttribute("x", "36");',
+    '  title.setAttribute("y", "52");',
+    '  title.setAttribute("fill", "#f7f6f3");',
+    '  title.setAttribute("font-size", "22");',
+    '  title.textContent = "Stability " + state.stability + " · decision " + state.turn;',
+    "  scene.appendChild(title);",
+    '  var bar = doc.createElementNS(ns, "rect");',
+    '  bar.setAttribute("x", "36");',
+    '  bar.setAttribute("y", "110");',
+    '  bar.setAttribute("height", "36");',
+    '  bar.setAttribute("width", String(Math.min(480, Math.max(24, state.stability * 60))));',
+    '  bar.setAttribute("fill", state.stability >= 5 ? "#52b788" : "#d7b56d");',
+    "  scene.appendChild(bar);",
+    '  var note = doc.createElementNS(ns, "text");',
+    '  note.setAttribute("x", "36");',
+    '  note.setAttribute("y", "214");',
+    '  note.setAttribute("fill", "#a8a6b0");',
+    '  note.setAttribute("font-size", "16");',
+    '  note.textContent = view.turn === 0 ? "Choose a first move." : "Decision " + view.turn + " · " + view.phase;',
+    "  scene.appendChild(note);",
+    "  svg.appendChild(scene);",
+    '  var readouts = doc.createElementNS(ns, "g");',
+    '  readouts.setAttribute("data-alphalearn-role", "readouts");',
+    '  var band = doc.createElementNS(ns, "rect");',
+    '  band.setAttribute("x", "16");',
+    '  band.setAttribute("y", "272");',
+    '  band.setAttribute("width", "608");',
+    '  band.setAttribute("height", "92");',
+    '  band.setAttribute("rx", "12");',
+    '  band.setAttribute("fill", "#1f1e23");',
+    '  band.setAttribute("stroke", "#2e2d33");',
+    "  readouts.appendChild(band);",
+    '  var legend = doc.createElementNS(ns, "text");',
+    '  legend.setAttribute("x", "36");',
+    '  legend.setAttribute("y", "304");',
+    '  legend.setAttribute("fill", "#a8a6b0");',
+    '  legend.setAttribute("font-size", "14");',
+    '  legend.textContent = "Stability";',
+    "  readouts.appendChild(legend);",
+    '  var gauge = doc.createElementNS(ns, "rect");',
+    '  gauge.setAttribute("x", "160");',
+    '  gauge.setAttribute("y", "290");',
+    '  gauge.setAttribute("width", "360");',
+    '  gauge.setAttribute("height", "14");',
+    '  gauge.setAttribute("rx", "7");',
+    '  gauge.setAttribute("fill", "#2e2d33");',
+    "  readouts.appendChild(gauge);",
+    '  var gaugeFill = doc.createElementNS(ns, "rect");',
+    '  gaugeFill.setAttribute("x", "160");',
+    '  gaugeFill.setAttribute("y", "290");',
+    '  gaugeFill.setAttribute("width", String(Math.min(360, Math.max(12, state.stability * 60))));',
+    '  gaugeFill.setAttribute("height", "14");',
+    '  gaugeFill.setAttribute("rx", "7");',
+    '  gaugeFill.setAttribute("fill", state.stability >= 5 ? "#52b788" : "#d7b56d");',
+    "  readouts.appendChild(gaugeFill);",
+    '  var readoutNote = doc.createElementNS(ns, "text");',
+    '  readoutNote.setAttribute("x", "36");',
+    '  readoutNote.setAttribute("y", "344");',
+    '  readoutNote.setAttribute("fill", "#85838e");',
+    '  readoutNote.setAttribute("font-size", "13");',
+    '  readoutNote.textContent = "Decision " + view.turn;',
+    "  readouts.appendChild(readoutNote);",
+    "  svg.appendChild(readouts);",
+    "  stage.appendChild(svg);",
+    "}",
+  ].join("\n"),
+};
+
 const finalProposal = {
   items: [
     {
@@ -424,6 +592,8 @@ test.beforeAll(async () => {
         content = JSON.stringify(artifactBrief);
       } else if (body.includes("You author one interactive teaching model as a JSON module")) {
         content = JSON.stringify(artifactModule);
+      } else if (body.includes("You author one short, deterministic decision game")) {
+        content = JSON.stringify(gameModule);
       } else if (body.includes("You grade one short written answer")) {
         content = JSON.stringify({
           criterionScores: [
@@ -480,6 +650,25 @@ async function reachDiagnostic(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Let's see what's already there", level: 2 }),
   ).toBeVisible();
+}
+
+async function playGame(
+  page: Page,
+  options: { blind: boolean; waitForReading?: boolean },
+): Promise<void> {
+  const iframe = page.locator('iframe[title^="Decision game:"]').first();
+  await expect(iframe).toBeVisible({ timeout: 30_000 });
+  const frame = iframe.contentFrame();
+  await frame.getByRole("button", { name: /Tune beta/ }).click();
+  await frame.getByRole("button", { name: /Lower lr/ }).click();
+  await frame.getByRole("button", { name: /Hold course/ }).click();
+  await expect(frame.getByRole("button", { name: /Tune beta/ })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: options.blind ? "Check my choices" : "Record this run" })
+    .click();
+  if (options.waitForReading !== false) {
+    await expect(page.getByText("Reading this run")).toBeVisible({ timeout: 20_000 });
+  }
 }
 
 test("runs an adaptive diagnostic, captures telemetry and grades written answers", async ({ page }) => {
@@ -557,6 +746,7 @@ test("runs an adaptive diagnostic, captures telemetry and grades written answers
   expect(completed.answeredCount).toBe(2);
   expect(completed.unansweredCount).toBe(4);
 
+  await playGame(page, { blind: true });
   await page.getByRole("button", { name: "Build the profile" }).click();
   await expect(page.getByRole("heading", { name: "What we noticed", level: 2 })).toBeVisible();
   await expect(page.getByText("Working theory")).toBeVisible();
@@ -581,6 +771,8 @@ test("turns a repeated miss into a calibration checkpoint before planning", asyn
 
   await page.getByRole("button", { name: "Finish" }).click();
   await page.getByRole("button", { name: "Finish now" }).click();
+  await expect(page.getByRole("heading", { name: "That's the diagnostic done" })).toBeVisible();
+  await playGame(page, { blind: true });
   await page.getByRole("button", { name: "Build the profile" }).click();
 
   await expect(page.getByRole("heading", { name: "Is this reading right?" })).toBeVisible();
@@ -626,6 +818,8 @@ async function reachLesson(page: Page) {
 
   await page.getByRole("button", { name: "Finish" }).click();
   await page.getByRole("button", { name: "Finish now" }).click();
+  await expect(page.getByRole("heading", { name: "That's the diagnostic done" })).toBeVisible();
+  await playGame(page, { blind: true });
   await page.getByRole("button", { name: "Build the profile" }).click();
 
   await expect(page.getByText("No checkpoint needed")).toBeVisible();
@@ -668,6 +862,8 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
 
   await expect(page.getByText("Which quantity does momentum carry")).toBeVisible();
   await expect(page.getByRole("button", { name: "Build the interactive" })).toBeVisible();
+
+  await playGame(page, { blind: false });
 
   // The check's answer key and explanation stay on the server.
   const before = await page.content();
@@ -721,6 +917,7 @@ async function clearCurrentNode(page: Page) {
     await page.getByRole("button", { name: "Start this lesson" }).click();
   }
   await expect(reading).toBeVisible();
+  await playGame(page, { blind: false });
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("That check passed")).toBeVisible();
@@ -898,6 +1095,11 @@ test("runs a timed final review, grades the written answer and passes", async ({
   await page.getByRole("button", { name: "Submit answer" }).click();
 
   await expect(
+    page.getByRole("heading", { name: "One decision game across the critical nodes", level: 2 }),
+  ).toBeVisible({ timeout: 20_000 });
+  await playGame(page, { blind: false, waitForReading: false });
+
+  await expect(
     page.getByRole("heading", { name: "Before and after", level: 2 }),
   ).toBeVisible({ timeout: 20_000 });
 
@@ -938,6 +1140,7 @@ test("runs a timed final review, grades the written answer and passes", async ({
   await page.getByRole("button", { name: "Open the deeper side quest" }).click();
   await expect(page.getByText("Velocity carries across steps")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Deeper: The update rule" })).toBeVisible();
+  await playGame(page, { blind: false });
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("That check passed")).toBeVisible();
@@ -1054,6 +1257,11 @@ test("reopens only the failed node and returns to learn", async ({ page }) => {
     .getByLabel("Answer")
     .fill("The coefficient keeps a share of the previous velocity, so swings shrink instead of growing.");
   await page.getByRole("button", { name: "Submit answer" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "One decision game across the critical nodes", level: 2 }),
+  ).toBeVisible({ timeout: 20_000 });
+  await playGame(page, { blind: false, waitForReading: false });
 
   await expect(page.getByRole("heading", { name: "Some nodes did not hold" })).toBeVisible({
     timeout: 20_000,

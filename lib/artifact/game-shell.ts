@@ -364,15 +364,22 @@ function computePhase() {
 }
 function notify() {
   if (window.parent === window) return;
+  var outTrace = clone(trace);
+  if (BLIND) {
+    outTrace = outTrace.map(function (entry) {
+      return { turn: entry.turn, id: entry.id, label: entry.label, tags: [] };
+    });
+  }
   try {
     window.parent.postMessage({
       type: "alphalearn:game",
       version: 1,
       seed: seed,
-      status: statusValue,
+      status: BLIND ? "playing" : statusValue,
+      ready: statusValue !== "playing",
       progress: progressValue,
       phase: phaseValue,
-      trace: clone(trace)
+      trace: outTrace
     }, "*");
   } catch (error) {
     // A closed host or non-frame context simply receives nothing.

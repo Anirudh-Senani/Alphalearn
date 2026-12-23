@@ -869,6 +869,20 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
     }),
   ),
   event(
+    "game.forged",
+    z.object({
+      key: z.string().regex(/^[a-f0-9]{64}$/),
+      context: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
+      nodeId: NodeIdSchema.optional(),
+      attempts: z.number().int().min(1).max(5).default(1),
+      blind: z.boolean().default(false),
+      title: z.string().trim().min(1).max(200),
+      subtitle: z.string().trim().max(400).default(""),
+      goal: z.string().trim().max(400).default(""),
+      howTo: z.string().trim().max(800).default(""),
+    }),
+  ),
+  event(
     "game.started",
     z.object({
       gameKey: z.string().regex(/^[a-f0-9]{64}$/),
@@ -906,6 +920,13 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
     }),
   ),
   event(
+    "game.decided",
+    z.object({
+      nodeId: NodeIdSchema.optional(),
+      context: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
+    }),
+  ),
+  event(
     "lesson.step.started",
     z.object({ nodeId: NodeIdSchema, artifactId: ArtifactIdSchema.optional() }),
   ),
@@ -925,19 +946,23 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   event(
     "lesson.insight.presented",
     z.object({
-      nodeId: NodeIdSchema,
+      nodeId: NodeIdSchema.optional(),
+      context: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
       gameKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       kind: z.enum(["clean", "single_violation", "multiple_violations", "no_signal"]),
       summary: z.string().trim().min(1).max(2000),
       patternId: z.string().max(20).optional(),
       candidateIds: z.array(z.string().max(20)).max(4).default([]),
       question: z.string().max(500).optional(),
+      ambiguous: z.boolean().default(false),
     }),
   ),
   event(
     "lesson.insight.answered",
     z.object({
-      nodeId: NodeIdSchema,
+      nodeId: NodeIdSchema.optional(),
+      context: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
+      gameKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       response: z.enum(["confirmed", "corrected"]),
       assumption: z.string().trim().min(1).max(800),
       patternId: z.string().max(20).optional(),

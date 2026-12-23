@@ -84,6 +84,13 @@ export function gameMessages({ brief, failures, previous }: GameRequest): ModelM
         "",
         "GAME DESIGN",
         "- The learner makes 3 to 5 decisions, taking roughly 60 to 120 seconds.",
+        brief.mode === "diagnostic"
+          ? "- This game closes a diagnostic sitting. It is blind: the shell hides win/loss until the host grades it, and copy must not announce the outcome during play."
+          : brief.mode === "final"
+            ? "- This is the composite final review game. Span the critical nodes named in the brief and implement the declared phases in rules.phase(state) and copy; the learner must meet the goal to pass."
+            : brief.mode === "quest"
+              ? "- This is an optional harder side quest one tier above the cleared node. Do not gate the main path or reopen the final."
+              : "- This game is the lesson for one path node. Meeting its goal is required along with the lesson checks.",
         "- Teach the lesson brief's single idea through consequences: each choice changes the state, trajectory or remaining budget in a visible way.",
         "- `copy.goal` states the concrete win condition. `copy.howTo` explains how a decision works in one short plain-text paragraph.",
         "- `copy.resultWon` and `copy.resultLost` state the consequence in one neutral sentence each.",
@@ -174,6 +181,10 @@ export function gameMessages({ brief, failures, previous }: GameRequest): ModelM
         `Capability focus: ${brief.capability}`,
         `Target tier: ${brief.targetTier}`,
         `Lesson title: ${brief.lessonTitle}`,
+        `Game context: ${brief.mode}`,
+        ...(brief.phases && brief.phases.length > 0
+          ? ["Composite phases (use these in rules.phase and the scene):", ...brief.phases.map((phase) => `- ${phase}`)]
+          : []),
         "",
         "Key points the lesson teaches:",
         ...brief.keyPoints.map((point) => `- ${point}`),

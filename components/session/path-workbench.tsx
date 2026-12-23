@@ -160,8 +160,9 @@ export function PathWorkbench({
         <h3 className="serif-title mt-1.5 text-xl">Begin the first node</h3>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">
           Lessons are untimed. Each one has a short reading with worked equations, an interactive
-          artifact and two or three checks. The node clears only when every check holds; a clean
-          sweep raises the challenge on the next node.
+          artifact, a short decision game and two or three checks. The node clears only when every
+          check holds and the game goal is met; a clean sweep raises the challenge on the next
+          node.
         </p>
         <form action={action} className="mt-4">
           <input type="hidden" name="sessionId" value={sessionId} />

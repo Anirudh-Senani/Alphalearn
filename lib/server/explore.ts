@@ -11,6 +11,7 @@ import {
 } from "@/lib/domain/schemas";
 import { QUEST_KINDS, readQuests, type QuestKind } from "@/lib/explore/state";
 import { finalBudgetForPath, requiredNodes } from "@/lib/final/rules";
+import { readGameGate, type GameGate } from "@/lib/lesson/game";
 import { readLesson, snapshotLesson, type LessonSnapshot } from "@/lib/lesson/state";
 import { withAddedNode } from "@/lib/path/update";
 import { latestPath } from "@/lib/path/state";
@@ -25,6 +26,8 @@ export interface ExploreQuest {
   node: PathNode;
   lesson: LessonSnapshot | null;
   artifact: LoadedArtifact | null;
+  game: LoadedArtifact | null;
+  gameGate: GameGate;
 }
 
 export interface QuestOffer {
@@ -59,7 +62,9 @@ export async function loadExplore(sessionId: string): Promise<LoadedExplore | nu
       kind: record.kind,
       node,
       lesson: lesson.lesson ? lesson : null,
-      artifact: await loadNodeArtifact(sessionId, node.id),
+      artifact: await loadNodeArtifact(sessionId, node.id, "explain"),
+      game: await loadNodeArtifact(sessionId, node.id, "game"),
+      gameGate: readGameGate(events, { context: "quest", nodeId: node.id }),
     });
   }
 

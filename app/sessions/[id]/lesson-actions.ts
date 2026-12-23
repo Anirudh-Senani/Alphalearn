@@ -25,6 +25,11 @@ export type LessonAnswerState =
         repair: string;
         insight: string;
         completedNode: boolean;
+        checksSolved: boolean;
+        gamePending: boolean;
+        gameGateOpen: boolean;
+        failedRuns: number;
+        needsDecision: boolean;
         needsFreshChecks: boolean;
         cleanSweep: boolean;
         answeredCount: number;

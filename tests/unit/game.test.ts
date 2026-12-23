@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { chromium } from "playwright";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { auditGameHtml, auditGameModule } from "@/lib/artifact/game-audit";
@@ -349,6 +350,8 @@ describe("game brief", () => {
     });
 
     const built = buildGameBrief({ node, lesson });
+    expect(built.mode).toBe("lesson");
+    expect(buildGameBrief({ node: { ...node, kind: "optional" }, lesson }).mode).toBe("quest");
     expect(built.concept).toBe("Hyperparameter effects");
     expect(built.lessonTitle).toBe("How the two settings interact");
     expect(built.checks).toHaveLength(2);
@@ -441,6 +444,56 @@ describe("game audit", () => {
     expect(html).toContain('id="game-reset"');
     expect(html).toContain(GAME_SHELL_VERSION);
   });
+});
+
+describe("game blind channel", () => {
+  it(
+    "keeps the blind postMessage status neutral and strips trace tags until grading",
+    async () => {
+      const html = buildGameHtml(gameModule, { key: "d".repeat(64), blind: true });
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.setContent(
+          `<script>window.__messages = []; window.addEventListener("message", function (event) { if (event.data && event.data.type === "alphalearn:game") window.__messages.push(event.data); });</script><iframe id="game"></iframe>`,
+        );
+        await page.evaluate((markup) => {
+          (document.getElementById("game") as HTMLIFrameElement).srcdoc = markup;
+        }, html);
+        const frame = page.frameLocator("#game");
+        await frame.getByRole("button", { name: /Crank beta/ }).click();
+        await frame.getByRole("button", { name: /Raise lr/ }).click();
+        await frame.getByRole("button", { name: /Push harder/ }).click();
+        await page.waitForFunction(
+          () =>
+            ((window as unknown as { __messages?: unknown[] }).__messages?.length ?? 0) >= 3,
+        );
+        const messages = await page.evaluate(
+          () =>
+            (window as unknown as {
+              __messages: Array<{
+                status: string;
+                ready: boolean;
+                trace: Array<{ tags: string[] }>;
+              }>;
+            }).__messages,
+        );
+        expect(messages).toHaveLength(3);
+        for (const message of messages) {
+          expect(message.status).toBe("playing");
+          expect(message.trace.every((entry) => entry.tags.length === 0)).toBe(true);
+        }
+        expect(messages.slice(0, 2).every((message) => message.ready === false)).toBe(true);
+        expect(messages[2]!.ready).toBe(true);
+        const visible = await frame.locator("body").innerText();
+        expect(visible).not.toContain(gameModule.copy.resultLost);
+        expect(visible).not.toContain("Not met");
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
 });
 
 describe("game forge", () => {

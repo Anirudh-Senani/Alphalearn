@@ -389,3 +389,18 @@ function normaliseSummary(value: string): string {
     .trim()
     .slice(0, 1200);
 }
+
+/**
+ * Repair copy tied to the learner's confirmed or corrected reading. It is
+ * deterministic and specific to the assumption, never generic praise or shame.
+ */
+export function insightRepairText(
+  response: "confirmed" | "corrected",
+  assumption: string,
+): string {
+  const clean = assumption.replace(/\s+/g, " ").trim().slice(0, 800);
+  if (!clean) return "No reading was recorded.";
+  return response === "confirmed"
+    ? `Repair plan: on the next run, check each decision against this reading before choosing: ${clean}`
+    : `Repair plan: target this correction on the next run — ${clean}`;
+}

@@ -86,6 +86,12 @@ export const GameBriefSchema = z.object({
   concept: z.string().trim().min(1).max(200),
   objective: z.string().trim().min(1).max(600),
   nodeReason: z.string().trim().min(1).max(1200),
+  /** Where the game is played: lesson, blind diagnostic, composite final or side quest. */
+  mode: z.enum(["lesson", "diagnostic", "final", "quest"]).default("lesson"),
+  /** Named phases for a composite game (the final review uses three). */
+  phases: z.array(z.string().trim().min(1).max(80)).min(1).max(6).optional(),
+  /** When true the host grades after the run and the shell hides win/loss in play. */
+  blind: z.boolean().optional(),
   capability: z.enum(["compute", "interpret", "predict", "debug", "explain", "transfer"]),
   targetTier: z.number().int().min(1).max(6),
   lessonTitle: z.string().trim().min(1).max(200),
@@ -130,6 +136,8 @@ export const GameMessageSchema = z.object({
   version: z.literal(1).default(1),
   seed: z.number().int().nonnegative(),
   status: GameOutcomeSchema,
+  /** True once the run has no further moves, even when a blind shell hides status. */
+  ready: z.boolean().optional(),
   progress: z.number().min(0).max(1),
   phase: z.string().max(40),
   trace: z.array(GameTraceEntrySchema).max(12),

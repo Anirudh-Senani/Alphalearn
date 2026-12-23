@@ -13,7 +13,7 @@ export const HANDOFF_COPY = {
   diagnostic: {
     stage: "Diagnose",
     heading: "Let's see what's already there",
-    body: "You told us what you want to learn. Before teaching any of it, let's find out which fundamentals are already in place and which are not. Answer as well as you can and don't worry about wrong or unanswered questions or the clock: every gap you show here is something we will close together by the end of this track.",
+    body: "You told us what you want to learn. Before teaching any of it, let's find out which fundamentals are already in place and which are not. Answer as well as you can and don't worry about wrong or unanswered questions or the clock: every gap you show here is something we will close together by the end of this track. The sitting closes with one short blind decision game, graded only after the run.",
   },
   profile: {
     stage: "What we noticed",
@@ -28,7 +28,7 @@ export const HANDOFF_COPY = {
   lesson: {
     stage: "Learn",
     heading: "Let's improve them one by one",
-    body: "One idea at a time. You read a short step, try an interaction, then play a short check built from the idea. If part of it goes wrong, we work out why before the next step.",
+    body: "One idea at a time. You read a short step, try an interaction, play a short decision game, then answer a check built from the idea. If part of it goes wrong, we work out why before the next step.",
   },
   nextLesson: {
     stage: "Learn",

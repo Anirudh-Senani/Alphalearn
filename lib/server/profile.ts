@@ -1,6 +1,7 @@
 import "server-only";
 
 import { readDiagnostic } from "@/lib/diagnostic/state";
+import { readGameGate } from "@/lib/lesson/game";
 import { newId } from "@/lib/domain/ids";
 import { assertTransition } from "@/lib/domain/phases";
 import type {
@@ -40,6 +41,10 @@ export async function generateProfile(sessionId: string): Promise<void> {
   // can move into the profile step without a separate "continue" click.
   if (loaded.session.phase === "diagnostic") {
     if (!diagnostic.completed) throw new Error("Close the diagnostic before building the profile.");
+    const diagnosticGame = readGameGate(loaded.events, { context: "diagnostic" });
+    if (!diagnosticGame.absent && diagnosticGame.failed === null && diagnosticGame.runs.length === 0) {
+      throw new Error("Finish the blind decision game before building the profile.");
+    }
     assertTransition(loaded.session.phase, "profile");
     await getSessionStore().updateSession(sessionId, { phase: "profile" });
   } else if (loaded.session.phase !== "profile") {

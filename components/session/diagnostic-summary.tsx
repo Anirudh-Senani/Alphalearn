@@ -9,6 +9,8 @@ import {
   type ProfileActionState,
 } from "@/app/sessions/[id]/profile-actions";
 import { HANDOFF_COPY } from "@/lib/domain/handoff";
+import { GamePanel } from "@/components/session/game-panel";
+import type { GamePanelView } from "@/lib/artifact/game-view";
 
 const initialState: DiagnosticActionState = { status: "idle" };
 
@@ -22,6 +24,8 @@ export function DiagnosticSummary({
   ungradedCount,
   itemCount,
   insights,
+  game,
+  gameGraded,
 }: {
   sessionId: string;
   reason: "timeout" | "finished" | "blueprint_exhausted" | "skip_limit";
@@ -32,6 +36,8 @@ export function DiagnosticSummary({
   ungradedCount: number;
   itemCount: number;
   insights: string[];
+  game: GamePanelView | null;
+  gameGraded: boolean;
 }) {
   const [state, action] = useActionState<ProfileActionState, FormData>(
     generateProfileAction,
@@ -92,16 +98,27 @@ export function DiagnosticSummary({
         </div>
       ) : null}
 
+      {game && game.status !== "absent" ? (
+        <GamePanel sessionId={sessionId} initial={game} variant="plain" />
+      ) : null}
+
       <div className="mt-5 border-t border-border pt-4">
         <p className="mono-label">{HANDOFF_COPY.profile.stage}</p>
         <h3 className="serif-title mt-1 text-xl">{HANDOFF_COPY.profile.heading}</h3>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">
           {HANDOFF_COPY.profile.body}
         </p>
-        <form action={action} className="mt-3">
-          <input type="hidden" name="sessionId" value={sessionId} />
-          <ContinueButton />
-        </form>
+        {gameGraded ? (
+          <form action={action} className="mt-3">
+            <input type="hidden" name="sessionId" value={sessionId} />
+            <ContinueButton />
+          </form>
+        ) : (
+          <p className="mt-3 max-w-xl rounded-md border border-border bg-background/50 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+            Finish the blind decision game above first. Its choices are graded once and then used
+            with the sitting.
+          </p>
+        )}
       </div>
 
       {state.status === "error" ? (

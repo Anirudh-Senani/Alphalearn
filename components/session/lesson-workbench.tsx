@@ -16,6 +16,8 @@ import type { AttemptAnswer, PathNode } from "@/lib/domain/schemas";
 import { ARTIFACT_FAILURE_COPY } from "@/lib/domain/handoff";
 import type { LessonCheckView, LessonView } from "@/lib/lesson/view";
 import { MasteryLadder } from "@/components/session/mastery-ladder";
+import { GamePanel } from "@/components/session/game-panel";
+import type { GamePanelView } from "@/lib/artifact/game-view";
 
 const initialActionState: LessonActionState = { status: "idle" };
 
@@ -51,6 +53,7 @@ export function LessonWorkbench({
   lesson,
   reading,
   artifact,
+  game,
   providerReady,
   position,
   requiredTotal,
@@ -63,6 +66,7 @@ export function LessonWorkbench({
   /** Server-rendered reading so KaTeX never ships to the client bundle. */
   reading: ReactNode;
   artifact: LessonArtifactView | null;
+  game: GamePanelView | null;
   providerReady: boolean;
   position: number;
   requiredTotal: number;
@@ -77,7 +81,12 @@ export function LessonWorkbench({
           ...lesson.lastFeedback,
           repair: lesson.repair,
           insight: "",
-          completedNode: lesson.solved,
+          completedNode: lesson.completed,
+          checksSolved: lesson.solved,
+          gamePending: lesson.solved && !lesson.completed,
+          gameGateOpen: game?.open ?? true,
+          failedRuns: game?.failedRuns ?? 0,
+          needsDecision: game?.needsDecision ?? false,
           needsFreshChecks: lesson.needsFreshChecks,
           nextCheck: null,
           answeredCount: lesson.answeredCount,
@@ -90,7 +99,8 @@ export function LessonWorkbench({
       : null,
   );
   const [exhausted, setExhausted] = useState(lesson.needsFreshChecks);
-  const [solved, setSolved] = useState(lesson.solved || lesson.completed);
+  const [checksSolved, setChecksSolved] = useState(lesson.solved);
+  const [cleared, setCleared] = useState(lesson.completed);
   const [answeredCount, setAnsweredCount] = useState(lesson.answeredCount);
   const [correctCount, setCorrectCount] = useState(lesson.correctCount);
   const [packageMisses, setPackageMisses] = useState(lesson.packageMisses);
@@ -139,7 +149,8 @@ export function LessonWorkbench({
       setFeedback(result);
       setCheck(result.nextCheck);
       setExhausted(result.needsFreshChecks);
-      setSolved(result.completedNode);
+      setChecksSolved(result.checksSolved);
+      setCleared(result.completedNode);
       setAnsweredCount(result.answeredCount);
       setCorrectCount(result.correctCount);
       setPackageMisses(result.packageMisses);
@@ -170,7 +181,7 @@ export function LessonWorkbench({
           <span className={node.kind === "verify" ? "text-warning" : "text-accent"}>
             {node.kind === "verify" ? "Verify" : "Critical"}
           </span>
-          <span>Untimed · all checks must hold</span>
+          <span>Untimed · checks and game goal must hold</span>
         </div>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
           <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">{node.reason}</p>
@@ -209,6 +220,17 @@ export function LessonWorkbench({
         <h3 className="serif-title mt-1.5 text-xl">{lesson.reading.title}</h3>
         {reading}
       </section>
+
+      {game ? (
+        <GamePanel
+          sessionId={sessionId}
+          initial={game}
+          onGraded={(result) => {
+            if (result.open && checksSolved) setCleared(true);
+            if (result.open) setExhausted(false);
+          }}
+        />
+      ) : null}
 
       <section className="quiet-panel p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -294,10 +316,10 @@ export function LessonWorkbench({
           <div>
             <p className="mono-label">Check</p>
             <h3 className="serif-title mt-1.5 text-xl">
-              {solved ? "Cleared" : exhausted ? "Repair" : "Checks for this node"}
+              {cleared ? "Cleared" : checksSolved ? "Checks right" : exhausted ? "Repair" : "Checks for this node"}
             </h3>
           </div>
-          {!solved ? (
+          {!cleared ? (
             <div className="text-right">
               <span className="mono-label text-ink-faint tabular-nums">
                 {answeredCount} of {lesson.checkTotal} answered · {correctCount} right
@@ -316,7 +338,7 @@ export function LessonWorkbench({
           ) : null}
         </div>
 
-        {solved ? (
+        {cleared ? (
           <div className="mt-4">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm leading-relaxed text-success">
@@ -331,7 +353,6 @@ export function LessonWorkbench({
                 {feedback.explanation}
               </p>
             ) : null}
-            {feedback?.insight ? <InsightNote insight={feedback.insight} /> : null}
             <button
               type="button"
               onClick={() => startTransition(() => router.refresh())}
@@ -340,6 +361,24 @@ export function LessonWorkbench({
             >
               Continue
             </button>
+          </div>
+        ) : checksSolved ? (
+          <div className="mt-4">
+            <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+              Every check in this lesson is right. The decision game goal is still open, so this
+              node stays open until the game goal is met, or you let the checks decide after three
+              failed runs.
+            </p>
+            {feedback?.explanation ? (
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
+                {feedback.explanation}
+              </p>
+            ) : null}
+            {game ? null : (
+              <p className="mt-2 text-xs text-ink-faint">
+                The game for this node is not available yet. Reload to pick up the latest state.
+              </p>
+            )}
           </div>
         ) : (
           <>
@@ -351,7 +390,7 @@ export function LessonWorkbench({
                   </p>
                   <p className="mt-1.5 text-sm leading-relaxed text-ink">
                     {correctCount} of {lesson.checkTotal} checks are right. Keep going — the node
-                    clears only when every check holds.
+                    clears only when every check holds and the decision game goal is met.
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                     {feedback.explanation}
@@ -460,7 +499,8 @@ export function LessonWorkbench({
                 <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
                   Every check in this lesson has been tried. A miss does not erase the evidence; it
                   shows which idea needs another angle. A fresh set tests the same idea in new
-                  cases, and the node stays open until every check in the new set passes.
+                  cases, and the node stays open until every check in the new set passes and the
+                  decision game goal is met.
                 </p>
                 <FreshLessonForm sessionId={sessionId} nodeId={node.id} />
               </div>

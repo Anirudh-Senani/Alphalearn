@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { proposeScope } from "@/lib/ai/scope";
+import { buildDiagnosticGameBrief } from "@/lib/artifact/game-brief";
+import { forgeContextGame, logGameForgeError } from "@/lib/server/artifact";
 import { assertTransition } from "@/lib/domain/phases";
 import { ScopeSchema, SessionIdSchema, type Scope } from "@/lib/domain/schemas";
 import { editScope, scopeFromProposal } from "@/lib/domain/scope";
@@ -105,6 +107,23 @@ export async function acceptScopeAction(
 
   await store.appendEvent(sessionId, "scope.accepted", { scope: accepted });
   await store.updateSession(sessionId, { phase: "diagnostic", goal: accepted.goal });
+
+  // Prefetch the blind diagnostic game as soon as the scope is accepted.
+  const brief = buildDiagnosticGameBrief({ scope: accepted });
+  try {
+    await forgeContextGame(sessionId, "diagnostic", brief, { blind: true });
+  } catch (error) {
+    try {
+      await logGameForgeError(sessionId, {
+        context: "diagnostic",
+        brief,
+        blind: true,
+        message: error instanceof Error ? error.message : "The diagnostic game forge failed.",
+      });
+    } catch {
+      // The diagnostic remains usable if logging fails.
+    }
+  }
 
   revalidatePath(`/sessions/${sessionId}`);
   revalidatePath("/");
