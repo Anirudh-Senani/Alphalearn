@@ -71,6 +71,8 @@ export const DEFAULT_ADVANCED_THRESHOLD = { sessions: 5, conceptHistories: 20 } 
 export const LearnerPreferencesSchema = z.object({
   version: z.literal(MEMORY_VERSION),
   dismissedPatternIds: z.array(z.string()).default([]),
+  confirmedAdvancedHypothesisIds: z.array(z.string().regex(/^hyp_[a-f0-9]{16}$/)).default([]),
+  dismissedAdvancedHypothesisIds: z.array(z.string().regex(/^hyp_[a-f0-9]{16}$/)).default([]),
   advancedThreshold: AdvancedThresholdSchema.default({
     sessions: DEFAULT_ADVANCED_THRESHOLD.sessions,
     conceptHistories: DEFAULT_ADVANCED_THRESHOLD.conceptHistories,
@@ -88,17 +90,23 @@ export interface AdvancedAnalysisFile {
   id: string;
   createdAt: string;
   markdown: string;
+  hypotheses?: AdvancedHypothesis[];
 }
 
+export const AdvancedHypothesisSchema = z.object({
+  id: z.string().regex(/^hyp_[a-f0-9]{16}$/),
+  summary: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+  alternative: z.string().min(1),
+  disambiguator: z.string().min(1),
+  citations: z.array(
+    z.object({
+      sessionId: SessionIdSchema,
+      sessionTitle: z.string().min(1),
+      evidenceIds: z.array(EvidenceIdSchema),
+    }),
+  ),
+});
+
 /** Evidence-cited hypothesis written to learner/advanced/<id>.md. */
-export interface AdvancedHypothesis {
-  summary: string;
-  confidence: number;
-  alternative: string;
-  disambiguator: string;
-  citations: Array<{
-    sessionId: string;
-    sessionTitle: string;
-    evidenceIds: string[];
-  }>;
-}
+export type AdvancedHypothesis = z.infer<typeof AdvancedHypothesisSchema>;

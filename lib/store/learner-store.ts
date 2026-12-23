@@ -1,10 +1,12 @@
 import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 
 import {
   LearnerBeliefRecordSchema,
   LearnerPatternSchema,
   LearnerPreferencesSchema,
+  AdvancedHypothesisSchema,
   defaultPreferences,
   type AdvancedAnalysisFile,
   type LearnerBeliefRecord,
@@ -12,6 +14,8 @@ import {
   type LearnerPreferences,
 } from "@/lib/memory/schemas";
 import { atomicWrite, ensureDir, isMissing } from "@/lib/store/files";
+
+const AdvancedHypothesisListSchema = z.array(AdvancedHypothesisSchema);
 
 /**
  * File-backed learner memory.
@@ -95,19 +99,36 @@ export class LearnerStore {
     for (const name of names.filter((entry) => entry.endsWith(".md")).sort().reverse()) {
       const target = path.join(this.advancedDir, name);
       const [markdown, info] = await Promise.all([readFile(target, "utf8"), stat(target)]);
+      let hypotheses: AdvancedAnalysisFile["hypotheses"];
+      try {
+        const raw = JSON.parse(await readFile(target.replace(/\.md$/, ".json"), "utf8")) as unknown;
+        const parsed = AdvancedHypothesisListSchema.safeParse(raw);
+        if (parsed.success) hypotheses = parsed.data;
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+      }
       files.push({
         id: name.replace(/\.md$/, ""),
         markdown,
         createdAt: info.mtime.toISOString(),
+        ...(hypotheses ? { hypotheses } : {}),
       });
     }
     return files;
   }
 
-  async writeAdvanced(id: string, markdown: string): Promise<void> {
+  async writeAdvanced(
+    id: string,
+    markdown: string,
+    hypotheses: AdvancedAnalysisFile["hypotheses"] = [],
+  ): Promise<void> {
     await this.init();
     const safe = id.replace(/[^a-zA-Z0-9_-]/g, "_");
     await atomicWrite(path.join(this.advancedDir, `${safe}.md`), markdown);
+    await atomicWrite(
+      path.join(this.advancedDir, `${safe}.json`),
+      `${JSON.stringify(AdvancedHypothesisListSchema.parse(hypotheses), null, 2)}\n`,
+    );
   }
 
   /** Remove all learner memory files. Session records stay untouched. */

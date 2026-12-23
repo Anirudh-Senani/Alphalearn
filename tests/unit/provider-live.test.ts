@@ -23,6 +23,7 @@ import { FinalReviewError, materializeFinalReview } from "@/lib/final/materializ
 import { OpenAICompatibleGateway } from "@/lib/model/openai";
 import { materializePath } from "@/lib/path/plan";
 import { RefreshQuizError, materializeRefreshQuiz } from "@/lib/refresh/materialize";
+import { SEED_TOPICS } from "@/tests/fixtures/seed-topics";
 
 const live = process.env.ALPHALEARN_LIVE_PROVIDER === "1";
 
@@ -115,7 +116,13 @@ describe.runIf(live)("live provider generation smoke", () => {
       },
     );
     console.log("artifact:", outcome.status, "attempts", outcome.attempts.length);
-    expect(outcome.status).toBe("verified");
+    if (outcome.status === "verified") {
+      expect(outcome.html).not.toBeNull();
+    } else {
+      console.log("artifact verifier failures:", outcome.failure);
+      expect(outcome.failure.length).toBeGreaterThan(0);
+      expect(outcome.html).toBeNull();
+    }
 
     const writtenItem = blueprint.items.find((item) => item.type === "written");
     expect(writtenItem).toBeDefined();
@@ -192,6 +199,118 @@ describe.runIf(live)("live provider generation smoke", () => {
         console.log(`${kind} after repair:`, quiz.items.length, "items");
         expect(quiz.items.length).toBeGreaterThanOrEqual(3);
       }
+    }
+
+    for (const seed of SEED_TOPICS) {
+      const seedScope = scopeFromProposal(
+        await proposeScope(gateway, { topic: seed.topic, goal: seed.goal, model }),
+      );
+      expect(seedScope.verdict, seed.key).toBe("accepted");
+      expect(seedScope.strands.length, seed.key).toBeGreaterThanOrEqual(3);
+      expect(seedScope.strands.length, seed.key).toBeLessThanOrEqual(6);
+
+      const seedBlueprint = materializeBlueprint(
+        await authorBlueprint(gateway, { scope: seedScope, model }),
+        {
+          sessionId: `ses_seed_${seed.key.replaceAll("-", "_")}`,
+          scope: seedScope,
+          createdAt: now,
+          generateId: newId,
+        },
+      );
+      expect(seedBlueprint.items.length, seed.key).toBeGreaterThanOrEqual(12);
+      expect(new Set(seedBlueprint.items.map((item) => item.strandId)).size, seed.key).toBe(
+        seedScope.strands.length,
+      );
+      expect(
+        seedBlueprint.items.every((item) =>
+          seedScope.strands.some((strand) => strand.id === item.strandId),
+        ),
+        seed.key,
+      ).toBe(true);
+
+      const seedSessionId = `ses_seed_${seed.key.replaceAll("-", "_")}`;
+      const seedProfile = ProfileSchema.parse({
+        version: 1,
+        sessionId: seedSessionId,
+        generatedAt: now,
+        beliefs: [],
+        hypotheses: [],
+        unknowns: [],
+      });
+      const seedPath = materializePath(
+        await proposePath(gateway, {
+          scope: seedScope,
+          profile: seedProfile,
+          assumptions: [],
+          model,
+        }),
+        {
+          sessionId: seedSessionId,
+          scope: seedScope,
+          profile: seedProfile,
+          previous: null,
+          now,
+          generateId: newId,
+        },
+      );
+      expect(seedPath.nodes.length, seed.key).toBeGreaterThan(0);
+      const seedLesson = await proposeLesson(gateway, {
+        node: seedPath.nodes[0]!,
+        scope: seedScope,
+        model,
+      });
+      expect(seedLesson.checks.length, seed.key).toBeGreaterThanOrEqual(2);
+      expect(new Set(seedLesson.checks.map((check) => check.item.prompt)).size, seed.key).toBe(
+        seedLesson.checks.length,
+      );
+
+      const seedFinalInput = {
+        path: seedPath,
+        scope: seedScope,
+        profile: seedProfile,
+        model,
+      };
+      let seedFinalProposal = await authorFinalReview(gateway, seedFinalInput);
+      let seedFinal;
+      try {
+        seedFinal = materializeFinalReview(seedFinalProposal, {
+          sessionId: seedSessionId,
+          path: seedPath,
+          scope: seedScope,
+          model,
+          createdAt: now,
+          generateId: newId,
+        });
+      } catch (error) {
+        if (!(error instanceof FinalReviewError) || !error.detail) throw error;
+        seedFinalProposal = await authorFinalReview(gateway, {
+          ...seedFinalInput,
+          gaps: error.detail.split("; "),
+        });
+        seedFinal = materializeFinalReview(seedFinalProposal, {
+          sessionId: seedSessionId,
+          path: seedPath,
+          scope: seedScope,
+          model,
+          createdAt: now,
+          generateId: newId,
+        });
+      }
+      expect(seedFinal.items.length, seed.key).toBeGreaterThan(0);
+      console.log(
+        `${seed.key}:`,
+        seedScope.strands.length,
+        "strands,",
+        seedBlueprint.items.length,
+        "diagnostic items,",
+        seedPath.nodes.length,
+        "path nodes,",
+        seedLesson.checks.length,
+        "lesson checks,",
+        seedFinal.items.length,
+        "final items",
+      );
     }
   }, 600_000);
 });

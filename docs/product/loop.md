@@ -509,8 +509,11 @@ Rules:
 - Automatic patterns require minimum evidence, are labelled and are dismissable.
 - **Advanced analysis** becomes available only after enough longitudinal evidence. Default
   threshold: 5 completed sessions and 20 concept histories, configurable. Results are
-  evidence-cited hypotheses, never automatic facts, and are not used to change a path unless the
-  learner confirms the pattern.
+  evidence-cited hypotheses, never automatic facts. Each hypothesis can be confirmed or
+  dismissed; confirmation is an explicit learner preference and never changes a path silently.
+- The JSON export includes settings without secrets, session manifests/events/reports, learner
+  memory, knowledge JSONL records and the verified or failed artifact cache. Reset removes
+  sessions, artifact cache and learner memory; deleting one session preserves shared artifacts.
 - A fresh-start session neither reads nor writes learner memory; it is not saved unless the
   learner chooses to keep it.
 - The learner can export, delete a session, and reset learner data.

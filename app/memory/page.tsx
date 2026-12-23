@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import {
   dismissPatternAction,
+  reviewAdvancedHypothesisAction,
   resetLearnerAction,
   restorePatternAction,
 } from "@/app/memory/actions";
@@ -224,6 +225,69 @@ export default async function MemoryPage() {
                 <div className="mt-3">
                   <Markdown markdown={file.markdown} />
                 </div>
+                {file.hypotheses?.length ? (
+                  <ul className="mt-4 space-y-3 border-t border-border pt-4">
+                    {file.hypotheses.map((hypothesis) => {
+                      const confirmed = snapshot.preferences.confirmedAdvancedHypothesisIds.includes(
+                        hypothesis.id,
+                      );
+                      const dismissed = snapshot.preferences.dismissedAdvancedHypothesisIds.includes(
+                        hypothesis.id,
+                      );
+                      return (
+                        <li
+                          key={hypothesis.id}
+                          className={`rounded-lg border p-4 ${
+                            dismissed ? "border-border/60 opacity-60" : "border-border"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <p className="text-sm leading-relaxed text-ink">{hypothesis.summary}</p>
+                            <span className="mono-label">
+                              {dismissed ? "Dismissed" : confirmed ? "Confirmed by you" : "Review"}
+                            </span>
+                          </div>
+                          <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+                            Confidence {Math.round(hypothesis.confidence * 100)}%. Alternative: {hypothesis.alternative}
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                            To test: {hypothesis.disambiguator}
+                          </p>
+                          <ul className="mt-2 space-y-1">
+                            {hypothesis.citations.map((citation) => (
+                              <li key={citation.sessionId} className="text-xs text-ink-faint">
+                                <Link className="hover:text-accent" href={`/sessions/${citation.sessionId}`}>
+                                  {citation.sessionTitle}
+                                </Link>
+                                {citation.evidenceIds.length > 0 ? ` · ${citation.evidenceIds.join(", ")}` : " · no linked evidence IDs"}
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <form action={reviewAdvancedHypothesisAction}>
+                              <input type="hidden" name="hypothesisId" value={hypothesis.id} />
+                              <input
+                                type="hidden"
+                                name="disposition"
+                                value={dismissed ? "open" : confirmed ? "open" : "confirmed"}
+                              />
+                              <button type="submit" className="btn btn-ghost btn-sm">
+                                {dismissed || confirmed ? "Reopen for review" : "This fits"}
+                              </button>
+                            </form>
+                            {!dismissed ? (
+                              <form action={reviewAdvancedHypothesisAction}>
+                                <input type="hidden" name="hypothesisId" value={hypothesis.id} />
+                                <input type="hidden" name="disposition" value="dismissed" />
+                                <button type="submit" className="btn btn-ghost btn-sm">Dismiss</button>
+                              </form>
+                            ) : null}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
               </article>
             ))}
           </div>

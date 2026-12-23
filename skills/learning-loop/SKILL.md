@@ -238,6 +238,16 @@ For generated interactive artifacts (see `skills/interactive-artifact/SKILL.md`)
    exact failures. Never show an untested artifact and never substitute a static fallback;
    the node can still clear through its checks.
 
+The iframe reports only a seed and chosen action IDs. The host replays those actions against
+the cached, verified module and records `game.started` and `game.finished` with the game key,
+context and (when applicable) node ID. The host derives the outcome and trace-grounded insight;
+the frame does not grade itself. Diagnostic games remain blind until host grading completes.
+After three failed lesson or quest runs, or an unrecoverable forge failure, `game.decided`
+opens the check-only gate for that context and node. In the final review, finishing or timing
+out the question set while its composite game is pending defers completion until the game is
+finished or the learner chooses to let the checks decide. The game gate still affects the final
+pass result unless that decision is recorded.
+
 ## Phase 5 — Reveal and infer
 
 After a diagnostic or final, reveal every item with:

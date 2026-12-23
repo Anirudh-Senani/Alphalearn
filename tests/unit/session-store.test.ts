@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -141,6 +141,19 @@ describe("SessionStore", () => {
     await store.deleteSession(session.id);
     expect(existsSync(path.join(root, "sessions", session.id))).toBe(false);
     expect(await store.getSession(session.id)).toBeNull();
+  });
+
+  it("clears the shared artifact cache without deleting sessions", async () => {
+    const store = makeStore();
+    const session = await store.createSession({ title: "Momentum", topic: "momentum" });
+    const artifactPath = path.join(root, "artifacts", "a".repeat(64), "artifact.html");
+    await mkdir(path.dirname(artifactPath), { recursive: true });
+    await writeFile(artifactPath, "verified artifact", "utf8");
+
+    await store.clearArtifacts();
+
+    expect(existsSync(path.join(root, "artifacts"))).toBe(false);
+    expect(await store.getSession(session.id)).not.toBeNull();
   });
 
   it("writes and reads a report atomically", async () => {

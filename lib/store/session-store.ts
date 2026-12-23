@@ -252,6 +252,10 @@ export class SessionStore {
     await rm(target, { recursive: true, force: true });
   }
 
+  async clearArtifacts(): Promise<void> {
+    await rm(path.join(this.root, "artifacts"), { recursive: true, force: true });
+  }
+
   private async writeManifest(manifest: SessionManifest) {
     await atomicWrite(this.manifestPath(manifest.id), `${JSON.stringify(manifest, null, 2)}\n`);
   }

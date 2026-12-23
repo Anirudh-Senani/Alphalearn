@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import {
   deriveMemory,
   isMemorySession,
@@ -29,6 +31,7 @@ const STATUS_RANK: Record<string, number> = {
 };
 
 const WEAK = new Set(["gap", "fragile", "conflict"]);
+type AdvancedCandidate = Omit<AdvancedHypothesis, "id">;
 
 /**
  * Build a deterministic cross-session analysis. Every hypothesis cites the
@@ -73,7 +76,7 @@ export function buildAdvancedAnalysis(input: AdvancedInput): AdvancedReport {
     }
   }
 
-  const hypotheses: AdvancedHypothesis[] = [];
+  const hypotheses: AdvancedCandidate[] = [];
 
   for (const observations of groups.values()) {
     const sorted = [...observations].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
@@ -155,7 +158,11 @@ export function buildAdvancedAnalysis(input: AdvancedInput): AdvancedReport {
 
   const unique = dedupe(hypotheses)
     .sort((a, b) => b.confidence - a.confidence)
-    .slice(0, 6);
+    .slice(0, 6)
+    .map((hypothesis) => ({
+      ...hypothesis,
+      id: hypothesisId(hypothesis),
+    }));
 
   return {
     hypotheses: unique,
@@ -183,6 +190,7 @@ function renderAdvancedMarkdown(input: AdvancedInput, hypotheses: AdvancedHypoth
   hypotheses.forEach((hypothesis, index) => {
     lines.push(
       `### ${index + 1}. ${hypothesis.summary}`,
+      `Id: \`${hypothesis.id}\``,
       `Confidence: ${hypothesis.confidence.toFixed(2)}`,
       `Alternative: ${hypothesis.alternative}`,
       `To test: ${hypothesis.disambiguator}`,
@@ -201,13 +209,24 @@ function renderAdvancedMarkdown(input: AdvancedInput, hypotheses: AdvancedHypoth
   return lines.join("\n");
 }
 
-function dedupe(hypotheses: AdvancedHypothesis[]): AdvancedHypothesis[] {
+function dedupe(hypotheses: AdvancedCandidate[]): AdvancedCandidate[] {
   const seen = new Set<string>();
   return hypotheses.filter((hypothesis) => {
     if (seen.has(hypothesis.summary)) return false;
     seen.add(hypothesis.summary);
     return true;
   });
+}
+
+function hypothesisId(hypothesis: AdvancedCandidate): string {
+  const canonical = JSON.stringify({
+    summary: hypothesis.summary,
+    citations: hypothesis.citations.map((citation) => ({
+      sessionId: citation.sessionId,
+      evidenceIds: [...citation.evidenceIds].sort(),
+    })),
+  });
+  return `hyp_${createHash("sha256").update(canonical).digest("hex").slice(0, 16)}`;
 }
 
 function round2(value: number): number {

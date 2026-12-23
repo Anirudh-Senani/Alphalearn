@@ -11,6 +11,7 @@ import {
   restorePattern,
   runAdvancedAnalysis,
   saveAdvancedThreshold,
+  setAdvancedHypothesisDisposition,
 } from "@/lib/server/memory";
 
 export type MemoryActionState = { status: "idle" | "ok" } | ActionError;
@@ -19,6 +20,10 @@ const PatternIdSchema = z.string().regex(/^pat_[a-z0-9]+$/);
 const ThresholdSchema = z.object({
   sessions: z.coerce.number().int().min(1).max(100),
   conceptHistories: z.coerce.number().int().min(1).max(1000),
+});
+const AdvancedHypothesisDispositionSchema = z.object({
+  hypothesisId: z.string().regex(/^hyp_[a-f0-9]{16}$/),
+  disposition: z.enum(["open", "confirmed", "dismissed"]),
 });
 
 export async function dismissPatternAction(formData: FormData): Promise<void> {
@@ -69,6 +74,16 @@ export async function runAdvancedAction(
   } catch (error) {
     return toActionError(error, "The analysis could not be generated.");
   }
+}
+
+export async function reviewAdvancedHypothesisAction(formData: FormData): Promise<void> {
+  const parsed = AdvancedHypothesisDispositionSchema.safeParse({
+    hypothesisId: formData.get("hypothesisId"),
+    disposition: formData.get("disposition"),
+  });
+  if (!parsed.success) return;
+  await setAdvancedHypothesisDisposition(parsed.data.hypothesisId, parsed.data.disposition);
+  revalidatePath("/memory");
 }
 
 export async function resetLearnerAction(): Promise<void> {

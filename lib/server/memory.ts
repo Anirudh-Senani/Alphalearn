@@ -134,6 +134,30 @@ export async function restorePattern(patternId: string): Promise<void> {
   });
 }
 
+export async function setAdvancedHypothesisDisposition(
+  hypothesisId: string,
+  disposition: "open" | "confirmed" | "dismissed",
+): Promise<void> {
+  const learner = getLearnerStore();
+  const known = (await learner.listAdvanced()).some((report) =>
+    report.hypotheses?.some((hypothesis) => hypothesis.id === hypothesisId),
+  );
+  if (!known) return;
+  const current = await learner.readPreferences();
+  const confirmed = new Set(current.confirmedAdvancedHypothesisIds);
+  const dismissed = new Set(current.dismissedAdvancedHypothesisIds);
+  confirmed.delete(hypothesisId);
+  dismissed.delete(hypothesisId);
+  if (disposition === "confirmed") confirmed.add(hypothesisId);
+  if (disposition === "dismissed") dismissed.add(hypothesisId);
+  await learner.writePreferences({
+    ...current,
+    confirmedAdvancedHypothesisIds: [...confirmed],
+    dismissedAdvancedHypothesisIds: [...dismissed],
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export async function saveAdvancedThreshold(input: {
   sessions: number;
   conceptHistories: number;
@@ -164,7 +188,7 @@ export async function runAdvancedAnalysis(): Promise<string> {
     generatedAt,
   });
   const id = `adv_${generatedAt.replace(/[:.]/g, "-")}`;
-  await getLearnerStore().writeAdvanced(id, report.markdown);
+  await getLearnerStore().writeAdvanced(id, report.markdown, report.hypotheses);
   return id;
 }
 
@@ -173,6 +197,7 @@ export async function resetLearnerData(): Promise<void> {
   const sessionStore = getSessionStore();
   const sessions = await sessionStore.listSessions();
   for (const session of sessions) await sessionStore.deleteSession(session.id);
+  await sessionStore.clearArtifacts();
   await getLearnerStore().reset();
 }
 

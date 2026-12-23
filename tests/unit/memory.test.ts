@@ -340,14 +340,32 @@ describe("LearnerStore", () => {
       await store.writePatterns([pattern]);
       expect(await store.readPatterns()).toEqual([pattern]);
 
-      await store.writeAdvanced("adv_2026-12-02", "# Advanced analysis\n\nHypothesis.");
+      const advancedHypothesis = {
+        id: "hyp_0123456789abcdef",
+        summary: "Momentum appears to have consolidated.",
+        confidence: 0.7,
+        alternative: "Later questions may have been easier.",
+        disambiguator: "Try a delayed transfer item.",
+        citations: [{ sessionId: "ses_test", sessionTitle: "Momentum", evidenceIds: ["evd_test"] }],
+      };
+      await store.writeAdvanced(
+        "adv_2026-12-02",
+        "# Advanced analysis\n\nHypothesis.",
+        [advancedHypothesis],
+      );
       const advanced = await store.listAdvanced();
       expect(advanced).toHaveLength(1);
-      expect(advanced[0]).toMatchObject({ id: "adv_2026-12-02", markdown: "# Advanced analysis\n\nHypothesis." });
+      expect(advanced[0]).toMatchObject({
+        id: "adv_2026-12-02",
+        markdown: "# Advanced analysis\n\nHypothesis.",
+        hypotheses: [advancedHypothesis],
+      });
 
       await store.writePreferences({
         version: 1,
         dismissedPatternIds: ["pat_abc"],
+        confirmedAdvancedHypothesisIds: [advancedHypothesis.id],
+        dismissedAdvancedHypothesisIds: [],
         advancedThreshold: { sessions: 4, conceptHistories: 12 },
       });
       expect((await store.readPreferences()).dismissedPatternIds).toEqual(["pat_abc"]);
@@ -387,6 +405,7 @@ describe("advanced analysis", () => {
 
     expect(report.hypotheses.length).toBeGreaterThan(0);
     const hypothesis = report.hypotheses[0]!;
+    expect(hypothesis.id).toMatch(/^hyp_[a-f0-9]{16}$/);
     expect(hypothesis.summary).toContain("consolidated");
     expect(hypothesis.alternative.length).toBeGreaterThan(0);
     expect(hypothesis.disambiguator.length).toBeGreaterThan(0);

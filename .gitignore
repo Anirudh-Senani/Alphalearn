@@ -17,6 +17,9 @@ secrets/
 !.env.example
 *.pem
 *.key
+adaptive-learning-tool-loop-plan.json
+clean_transcript.md
+skills/interactive-ml-animation/.abacus.donotdelete
 
 # Test and tool output
 coverage/
