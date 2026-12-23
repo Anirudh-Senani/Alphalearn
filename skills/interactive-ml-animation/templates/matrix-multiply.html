@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matrix Multiply, One Cell at a Time</title>
+<style>
+:root{--bg-page:#000;--bg-card:#09090b;--border:#27272a;--text:#fafafa;--text-2:#a1a1aa;--muted:#52525b;--cell-text:#d4d4d8;--accent:#22c55e;--accent-12:#22c55e22;--accent-50:#22c55e80;
+--mono:'JetBrains Mono','Fira Mono','Cascadia Code',monospace;--sans:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(0.4,0,0.2,1);}
+*{box-sizing:border-box}body{margin:0;background:var(--bg-page);color:var(--text);font-family:var(--sans);padding:24px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:760px;margin:0 auto}
+h3{margin:0;font-size:14px;font-weight:600}.sub{margin:4px 0 16px;font-size:12px;color:var(--text-2)}
+.stage{min-height:300px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px;overflow-x:auto}
+.mat{display:flex;flex-direction:column;align-items:center;gap:6px}.mat .lbl{font-family:var(--mono);font-size:11px;color:var(--text-2)}
+.grid{display:grid;gap:4px}
+.cell{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums;color:var(--cell-text);
+ transition:background-color .3s var(--ease),border-color .3s var(--ease),color .3s var(--ease),opacity .3s var(--ease),transform .3s var(--ease)}
+.cell.dim{opacity:.35}.cell.on{border-color:var(--accent-50);background:var(--accent-12);color:var(--accent)}
+.cell.empty{color:var(--muted)}.cell.pop{transform:scale(1.12)}
+.op{font-family:var(--mono);color:var(--muted);font-size:16px}
+.calc{font-family:var(--mono);font-size:11px;line-height:1.625;min-height:54px;margin-top:14px;font-variant-numeric:tabular-nums}
+.calc .a{color:var(--accent)}.calc .m{color:var(--text-2)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+button{border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:6px;padding:6px 14px;font-size:13px;font-family:var(--mono);cursor:pointer;transition:background .3s var(--ease),transform .15s var(--ease)}
+button:hover{background:var(--accent-12)}button:active{transform:scale(.95)}button:disabled{opacity:.4;cursor:default}
+.status{font-family:var(--mono);font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.cell{transition:none}.cell.pop{transform:none}button{transition:none}}
+</style></head><body>
+<div class="card">
+<h3>Matrix Multiply, One Cell at a Time</h3>
+<p class="sub">C[i][j] is the dot product of row i of A with column j of B.</p>
+<div class="stage">
+ <div class="mat"><div class="grid" id="A"></div><span class="lbl">A (3×4)</span></div><span class="op">×</span>
+ <div class="mat"><div class="grid" id="B"></div><span class="lbl">B (4×2)</span></div><span class="op">=</span>
+ <div class="mat"><div class="grid" id="C"></div><span class="lbl">C (3×2)</span></div>
+</div>
+<div class="calc" id="calc"><div class="m">Press “Next Step” to compute C[0][0].</div></div>
+<div class="controls"><button id="next">Next Step</button><button id="reset">Reset</button><span class="status" id="status">0 / 6 cells</span></div>
+</div>
+<script>
+(()=>{
+const A=[[2,1,0,3],[1,-2,4,1],[0,3,1,-1]],B=[[1,2],[0,-1],[3,1],[2,0]];
+const m=A.length,k=B.length,n=B[0].length,C=A.map(r=>B[0].map((_,j)=>r.reduce((s,v,t)=>s+v*B[t][j],0)));
+const $=id=>document.getElementById(id);
+function build(el,rows,cols,val){el.style.gridTemplateColumns=`repeat(${cols},36px)`;el.innerHTML='';const cells=[];
+ for(let i=0;i<rows;i++){cells.push([]);for(let j=0;j<cols;j++){const d=document.createElement('div');d.className='cell';d.textContent=val(i,j);el.appendChild(d);cells[i].push(d);}}return cells;}
+let cA,cB,cC,step=0;
+function init(){step=0;cA=build($('A'),m,k,(i,j)=>A[i][j]);cB=build($('B'),k,n,(i,j)=>B[i][j]);
+ cC=build($('C'),m,n,()=>'·');cC.flat().forEach(c=>c.classList.add('empty'));
+ $('calc').innerHTML='<div class="m">Press “Next Step” to compute C[0][0].</div>';$('next').disabled=false;$('status').textContent=`0 / ${m*n} cells`;}
+function render(){
+ const i=Math.floor((step-1)/n),j=(step-1)%n;
+ cA.forEach((r,ri)=>r.forEach(c=>{c.classList.toggle('on',ri===i);c.classList.toggle('dim',ri!==i);}));
+ cB.forEach(r=>r.forEach((c,cj)=>{c.classList.toggle('on',cj===j);c.classList.toggle('dim',cj!==j);}));
+ cC.forEach((r,ri)=>r.forEach((c,cj)=>{const idx=ri*n+cj+1;c.classList.remove('on','pop');
+  if(idx<=step){c.textContent=C[ri][cj];c.classList.remove('empty');}if(idx===step){c.classList.add('on');requestAnimationFrame(()=>c.classList.add('pop'));setTimeout(()=>c.classList.remove('pop'),300);}}));
+ const terms=A[i].map((v,t)=>`${v}×${B[t][j]}`).join(' + ');
+ $('calc').innerHTML=`<div class="m">row ${i} of A · col ${j} of B</div><div class="a">C[${i}][${j}] = ${terms}</div><div class="m">= ${C[i][j]}</div>`;
+ $('status').textContent=`${step} / ${m*n} cells`;$('next').disabled=step>=m*n;}
+$('next').onclick=()=>{if(step<m*n){step++;render();}};$('reset').onclick=init;init();
+})();
+</script></body></html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>k-Means, Step by Step</title>
+<style>
+:root{--bg-page:#000;--bg-card:#09090b;--border:#27272a;--text:#fafafa;--text-2:#a1a1aa;--muted:#52525b;--accent:#22c55e;--accent-12:#22c55e22;
+--mono:'JetBrains Mono','Fira Mono','Cascadia Code',monospace;--sans:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(0.4,0,0.2,1);}
+*{box-sizing:border-box}body{margin:0;background:var(--bg-page);color:var(--text);font-family:var(--sans);padding:24px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:760px;margin:0 auto}
+h3{margin:0;font-size:14px;font-weight:600}.sub{margin:4px 0 16px;font-size:12px;color:var(--text-2)}
+.stage{width:100%;min-height:300px;aspect-ratio:16/10}svg{display:block;width:100%;height:100%}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+button{border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:6px;padding:6px 14px;font-size:13px;font-family:var(--mono);cursor:pointer;transition:background .3s var(--ease),transform .15s var(--ease)}
+button:hover{background:var(--accent-12)}button:active{transform:scale(.95)}button:disabled{opacity:.4;cursor:default}
+.status{font-family:var(--mono);font-size:11px;color:var(--text-2);margin-left:auto;font-variant-numeric:tabular-nums}
+.narr{font-family:var(--mono);font-size:11px;line-height:1.625;color:var(--text-2);margin-top:10px;min-height:36px}.narr b{color:var(--accent);font-weight:500}
+</style></head><body>
+<div class="card">
+<h3>k-Means, Assign then Update</h3>
+<p class="sub">Each iteration assigns points to the nearest centroid, then moves each centroid to its cluster mean.</p>
+<div class="stage"><svg id="svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet" aria-label="k-means scatter plot"></svg></div>
+<div class="controls"><button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button><span class="status" id="status">iter 0 · init</span></div>
+<div class="narr" id="narr">Three centroids start at deliberately poor positions. Press Step.</div>
+</div>
+<script>
+(()=>{
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,NS='http://www.w3.org/2000/svg',svg=document.getElementById('svg'),$=id=>document.getElementById(id);
+const COLORS=['#22c55e','#38bdf8','#f59e0b'],K=3;
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647,gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(2*Math.PI*rnd());
+const centers=[[170,120],[470,140],[330,300]],pts=[];centers.forEach(c=>{for(let i=0;i<22;i++)pts.push({x:c[0]+gauss()*38,y:c[1]+gauss()*34,c:-1});});
+const INIT=[[90,330],[120,300],[560,60]];
+const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+// axes
+const g0=el('g',{stroke:'#27272a'});for(let x=40;x<=600;x+=80)g0.appendChild(el('line',{x1:x,y1:20,x2:x,y2:380}));for(let y=20;y<=380;y+=60)g0.appendChild(el('line',{x1:40,y1:y,x2:600,y2:y}));svg.appendChild(g0);
+const ax=el('g',{fill:'#a1a1aa','font-size':11,'font-family':"'JetBrains Mono','Fira Mono','Cascadia Code',monospace"});
+ax.appendChild(el('text',{x:600,y:396,'text-anchor':'end'})).textContent='x₁';ax.appendChild(el('text',{x:44,y:16})).textContent='x₂';svg.appendChild(ax);
+const linkG=el('g',{}),ptG=el('g',{}),cG=el('g',{});svg.append(linkG,ptG,cG);
+pts.forEach(p=>{p.el=el('circle',{cx:p.x,cy:p.y,r:4,fill:'#52525b'});p.el.style.transition=reduce?'none':'fill .3s cubic-bezier(0.4,0,0.2,1)';ptG.appendChild(p.el);});
+let cents,shown,phase,iter,playing=false,acc=0,last=0,cEls=[];
+function reset(){cents=INIT.map(c=>c.slice());shown=INIT.map(c=>c.slice());phase='assign';iter=0;pts.forEach(p=>{p.c=-1;p.el.setAttribute('fill','#52525b');});
+ cG.innerHTML='';linkG.innerHTML='';cEls=cents.map((c,i)=>{const g=el('g',{});g.appendChild(el('circle',{r:10,fill:'#09090b',stroke:COLORS[i],'stroke-width':2}));g.appendChild(el('path',{d:'M-4 0H4M0 -4V4',stroke:COLORS[i],'stroke-width':2}));cG.appendChild(g);return g;});
+ setPlaying(false);$('step').disabled=false;$('status').textContent='iter 0 · init';$('narr').innerHTML='Three centroids start at deliberately poor positions. Press Step.';}
+function stepAlgo(){
+ if(phase==='done')return setPlaying(false);
+ if(phase==='assign'){let changed=0;pts.forEach(p=>{let b=0,bd=1e9;cents.forEach((c,i)=>{const d=(p.x-c[0])**2+(p.y-c[1])**2;if(d<bd){bd=d;b=i;}});if(b!==p.c){changed++;p.c=b;}p.el.setAttribute('fill',COLORS[b]);});
+  iter++;$('status').textContent=`iter ${iter} · assign`;
+  if(changed===0&&iter>1){phase='done';$('narr').innerHTML=`<b>Converged</b> after ${iter-1} iterations: no point changed cluster.`;$('step').disabled=true;$('status').textContent=`iter ${iter-1} · converged`;return setPlaying(false);}
+  $('narr').innerHTML=`<b>Assign:</b> ${changed} point${changed===1?'':'s'} switched to a closer centroid.`;phase='update';}
+ else{let moved=0;cents=cents.map((c,i)=>{const m=pts.filter(p=>p.c===i);if(!m.length)return c;const nx=m.reduce((s,p)=>s+p.x,0)/m.length,ny=m.reduce((s,p)=>s+p.y,0)/m.length;moved+=Math.hypot(nx-c[0],ny-c[1]);return[nx,ny];});
+  if(reduce)shown=cents.map(c=>c.slice());$('status').textContent=`iter ${iter} · update`;$('narr').innerHTML=`<b>Update:</b> centroids moved to cluster means (total shift ${moved.toFixed(1)} px).`;phase='assign';}}
+function setPlaying(p){playing=p&&phase!=='done';$('play').textContent=playing?'Pause':'Play';}
+function tick(t){const dt=Math.min(64,t-(last||t));last=t;if(playing){acc+=dt;if(acc>=900){acc=0;stepAlgo();}}
+ const f=reduce?1:1-Math.pow(0.9,dt/16.67);shown.forEach((s,i)=>{s[0]+=(cents[i][0]-s[0])*f;s[1]+=(cents[i][1]-s[1])*f;cEls[i].setAttribute('transform',`translate(${s[0].toFixed(2)},${s[1].toFixed(2)})`);});
+ requestAnimationFrame(tick);}
+$('play').onclick=()=>setPlaying(!playing);$('step').onclick=()=>{setPlaying(false);stepAlgo();};$('reset').onclick=reset;
+reset();requestAnimationFrame(tick);
+})();
+</script></body></html>

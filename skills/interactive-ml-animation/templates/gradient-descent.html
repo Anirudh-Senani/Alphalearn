@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gradient Descent on a Loss Bowl</title>
+<style>
+:root{--bg-page:#000;--bg-card:#09090b;--border:#27272a;--text:#fafafa;--text-2:#a1a1aa;--muted:#52525b;--accent:#22c55e;--accent-12:#22c55e22;
+--mono:'JetBrains Mono','Fira Mono','Cascadia Code',monospace;--sans:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(0.4,0,0.2,1);}
+*{box-sizing:border-box}body{margin:0;background:var(--bg-page);color:var(--text);font-family:var(--sans);padding:24px}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:760px;margin:0 auto}
+h3{margin:0;font-size:14px;font-weight:600}.sub{margin:4px 0 16px;font-size:12px;color:var(--text-2)}
+.stage{position:relative;width:100%;min-height:300px;aspect-ratio:16/10}canvas{display:block;width:100%;height:100%}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+button{border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:6px;padding:6px 14px;font-size:13px;font-family:var(--mono);cursor:pointer;transition:background .3s var(--ease),transform .15s var(--ease)}
+button:hover{background:var(--accent-12)}button:active{transform:scale(.95)}button:disabled{opacity:.4;cursor:default}
+label{font-family:var(--mono);font-size:11px;color:var(--text-2);display:flex;align-items:center;gap:6px}input[type=range]{accent-color:var(--accent)}
+.readout{font-family:var(--mono);font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums;margin-left:auto}.readout b{color:var(--accent);font-weight:500}
+</style></head><body>
+<div class="card">
+<h3>Gradient Descent, One Step at a Time</h3>
+<p class="sub">θ ← θ − η∇L(θ) on L(x,y) = 0.5x² + 2y². The point eases toward each new iterate.</p>
+<div class="stage" id="stage"><canvas id="cv" aria-label="Loss landscape with descending point"></canvas></div>
+<div class="controls">
+<button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button>
+<label>speed <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+<span class="readout" id="readout">step 0 · loss <b>0.000</b></span>
+</div></div>
+<script>
+(()=>{
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),stage=document.getElementById('stage');
+const $=id=>document.getElementById(id);
+const DOM={x:[-4,4],y:[-2.5,2.5]},LR=0.12,START=[-3.6,2.2],MAX=40;
+const loss=(x,y)=>0.5*x*x+2*y*y, grad=(x,y)=>[x,4*y];
+// precompute trajectory
+const path=[START.slice()];
+while(path.length<=MAX){const [x,y]=path[path.length-1],[gx,gy]=grad(x,y);path.push([x-LR*gx,y-LR*gy]);}
+let k=0,pos=START.slice(),playing=false,acc=0,last=0,W=0,H=0,bg=null;
+const PAD={l:36,r:12,t:10,b:28};
+const sx=x=>PAD.l+(x-DOM.x[0])/(DOM.x[1]-DOM.x[0])*(W-PAD.l-PAD.r);
+const sy=y=>PAD.t+(DOM.y[1]-y)/(DOM.y[1]-DOM.y[0])*(H-PAD.t-PAD.b);
+function resize(){const r=stage.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);bg=null;draw();}
+function buildBg(){ // heatmap + contours cached to offscreen canvas
+ const d=devicePixelRatio||1,o=document.createElement('canvas');o.width=W*d;o.height=H*d;const c=o.getContext('2d');c.setTransform(d,0,0,d,0,0);
+ const maxL=loss(DOM.x[1],DOM.y[1]),cell=4;
+ for(let px=PAD.l;px<W-PAD.r;px+=cell)for(let py=PAD.t;py<H-PAD.b;py+=cell){
+  const x=DOM.x[0]+(px-PAD.l)/(W-PAD.l-PAD.r)*(DOM.x[1]-DOM.x[0]),y=DOM.y[1]-(py-PAD.t)/(H-PAD.t-PAD.b)*(DOM.y[1]-DOM.y[0]);
+  const t=Math.sqrt(loss(x,y)/maxL);c.fillStyle=`rgba(34,197,94,${0.22*(1-Math.min(t,1))})`;c.fillRect(px,py,cell,cell);}
+ c.save();c.beginPath();c.rect(PAD.l,PAD.t,W-PAD.l-PAD.r,H-PAD.t-PAD.b);c.clip();c.strokeStyle='#27272a';c.lineWidth=1;
+ [0.25,1,2.5,4.5,7,10].forEach(L=>{c.beginPath();for(let a=0;a<=64;a++){const th=a/64*2*Math.PI,x=Math.sqrt(2*L)*Math.cos(th),y=Math.sqrt(L/2)*Math.sin(th);a?c.lineTo(sx(x),sy(y)):c.moveTo(sx(x),sy(y));}c.stroke();});c.restore();
+ c.strokeStyle='#52525b';c.beginPath();c.moveTo(PAD.l,H-PAD.b);c.lineTo(W-PAD.r,H-PAD.b);c.moveTo(PAD.l,PAD.t);c.lineTo(PAD.l,H-PAD.b);c.stroke();
+ c.fillStyle='#a1a1aa';c.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono');c.textAlign='center';
+ for(let x=-4;x<=4;x+=2)c.fillText(x,sx(x),H-PAD.b+13);c.fillText('θ₁',W-PAD.r-6,H-4);
+ c.textAlign='right';for(let y=-2;y<=2;y+=1)c.fillText(y,PAD.l-6,sy(y)+3);c.save();c.translate(10,PAD.t+10);c.fillText('θ₂',8,0);c.restore();
+ bg=o;}
+function draw(){
+ if(!W)return;if(!bg)buildBg();ctx.clearRect(0,0,W,H);ctx.drawImage(bg,0,0,W,H);
+ ctx.strokeStyle='rgba(34,197,94,.55)';ctx.lineWidth=1.5;ctx.beginPath();
+ for(let i=0;i<=k;i++){const p=i===k?pos:path[i];i?ctx.lineTo(sx(p[0]),sy(p[1])):ctx.moveTo(sx(p[0]),sy(p[1]));}ctx.stroke();
+ ctx.fillStyle='#a1a1aa';for(let i=0;i<k;i++){ctx.beginPath();ctx.arc(sx(path[i][0]),sy(path[i][1]),2,0,7);ctx.fill();}
+ ctx.fillStyle='#fafafa';ctx.beginPath();ctx.arc(sx(0),sy(0),2.5,0,7);ctx.fill();
+ ctx.fillStyle='#22c55e';ctx.shadowColor='#22c55e';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(sx(pos[0]),sy(pos[1]),6,0,7);ctx.fill();ctx.shadowBlur=0;
+ $('readout').innerHTML=`step ${k}/${MAX} · loss <b>${loss(pos[0],pos[1]).toFixed(3)}</b>`;}
+function advance(){if(k<MAX){k++;if(reduce)pos=path[k].slice();}else setPlaying(false);$('step').disabled=k>=MAX;}
+function setPlaying(p){playing=p&&k<MAX;$('play').textContent=playing?'Pause':'Play';}
+function tick(t){
+ const dt=Math.min(64,t-(last||t));last=t;const sp=+$('speed').value;
+ if(playing){acc+=dt*sp;if(acc>=450){acc=0;advance();}}
+ const tgt=path[k],f=reduce?1:1-Math.pow(1-0.1,dt/16.67*Math.max(1,sp)); // ~0.1 lerp per 60fps frame
+ pos[0]+=(tgt[0]-pos[0])*f;pos[1]+=(tgt[1]-pos[1])*f;draw();requestAnimationFrame(tick);}
+$('play').onclick=()=>setPlaying(!playing);
+$('step').onclick=()=>{setPlaying(false);advance();};
+$('reset').onclick=()=>{setPlaying(false);k=0;pos=START.slice();acc=0;$('step').disabled=false;};
+new ResizeObserver(resize).observe(stage);resize();requestAnimationFrame(tick);
+})();
+</script></body></html>
