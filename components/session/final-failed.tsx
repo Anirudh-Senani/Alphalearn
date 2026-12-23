@@ -66,6 +66,9 @@ export function FinalFailed({
                   Chosen distractor: {misconception}
                 </li>
               ))}
+              {node.atTarget && node.applied && node.misconceptions.length === 0 ? (
+                <li>The composite decision game goal was not met.</li>
+              ) : null}
             </ul>
           </li>
         ))}

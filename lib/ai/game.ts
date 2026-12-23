@@ -60,7 +60,7 @@ export function gameMessages({ brief, failures, previous }: GameRequest): ModelM
                 previousJson,
                 "```",
                 "",
-                "Change the module enough to make every failure pass; do not repeat the failed module unchanged. In particular keep action IDs, order and tags consistent between the offered actions, the two policy sequences, and the final statuses. Fix any state values, thresholds, status conditions or render coordinates named by the failures, and do not introduce new policy actions that rules.actions does not offer at that decision.",
+                "Change the module enough to make every failure pass; do not repeat the failed module unchanged. In particular keep action IDs, order and tags consistent between the offered actions, the two policy sequences, and the final statuses. Fix any state values, thresholds, status conditions or render coordinates named by the failures, and do not introduce new policy actions that rules.actions does not offer at that decision. If a failure says rules.actions returned more than six actions, cut actions(state) down to at most six at every state (ideally two to four) by returning only the choices legal at the current state or by grouping options into a shorter sequence; if a settle or evaluate action is conditionally appended at a later step, remove or hide another option so the total never exceeds six there either. If a policy ended with the wrong status, read the final state values included in the failure, re-simulate that exact policy from init(1) using the actual action deltas and threshold, then change initial values, deltas or the threshold so every informed step stays playing and the final step wins while the misconception final step loses. Do not leave a threshold the informed trace misses or a policy action that early-ends the run.",
               ]
             : []),
         ].join("\n")
@@ -210,7 +210,7 @@ export async function buildGame(
     schema: GameModuleSchema,
     schemaName: "decision_game",
     maxOutputTokens: 12_000,
-    temperature: 0.35,
+    temperature: request.failures && request.failures.length > 0 ? 0.6 : 0.35,
     signal: request.signal,
   });
   return GameModuleSchema.parse(result.value);

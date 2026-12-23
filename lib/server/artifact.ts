@@ -34,7 +34,7 @@ import { getSettingsStore } from "@/lib/server/settings";
 import { getDataDir, getSessionStore } from "@/lib/server/store";
 
 const PROMPT_VERSION = "brief-2/explain-module-1";
-const GAME_PROMPT_VERSION = "game-3";
+const GAME_PROMPT_VERSION = "game-4";
 
 export interface LoadedArtifact {
   outcome: ForgeOutcome;

@@ -112,6 +112,10 @@ export function LessonWorkbench({
   const startedAt = useRef(Date.now());
 
   useEffect(() => {
+    if (lesson.completed) setCleared(true);
+  }, [lesson.completed]);
+
+  useEffect(() => {
     startedAt.current = Date.now();
     setSelected("");
     setNumeric("");
@@ -229,6 +233,10 @@ export function LessonWorkbench({
             if (result.open && checksSolved) setCleared(true);
             if (result.open) setExhausted(false);
           }}
+          onDecided={({ cleared: nodeCleared }) => {
+            if (nodeCleared) setCleared(true);
+            setExhausted(false);
+          }}
         />
       ) : null}
 
@@ -342,7 +350,8 @@ export function LessonWorkbench({
           <div className="mt-4">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm leading-relaxed text-success">
-                Every check for this node is right — this node is cleared.
+                Every check for this node is right and the game requirement is settled — this node
+                is cleared.
               </p>
               <span className="inline-flex items-center rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-success">
                 {packageMisses === 0 ? "Clean sweep" : "Cleared after repair"}

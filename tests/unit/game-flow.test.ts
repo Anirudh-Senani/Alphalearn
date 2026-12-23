@@ -13,14 +13,29 @@ import {
 import { gameArtifactKey, type GameForgeOutcome } from "@/lib/artifact/forge";
 import { buildGameHtml } from "@/lib/artifact/game-shell";
 import { writeStoredArtifact } from "@/lib/artifact/store";
-import type { Attempt, LearningPath, LessonPackage, PathNode } from "@/lib/domain/schemas";
+import { ARTIFACT_FAILURE_COPY } from "@/lib/domain/handoff";
+import {
+  AssessmentItemSchema,
+  AttemptSchema,
+  DiagnosticBlueprintSchema,
+  FinalReviewSchema,
+  ScopeSchema,
+  type Attempt,
+  type LearningPath,
+  type LessonPackage,
+  type PathNode,
+} from "@/lib/domain/schemas";
+import { readGameGate } from "@/lib/lesson/game";
 import { latestPath } from "@/lib/path/state";
 import {
   answerGameInsight,
+  buildGamePanelView,
   decideGameByChecks,
   submitGameRun,
 } from "@/lib/server/game";
+import { finishFinal, finalizeFinalReview } from "@/lib/server/final";
 import { completeLessonNodeIfReady } from "@/lib/server/lesson-progress";
+import { generateProfile } from "@/lib/server/profile";
 import { getDataDir, getSessionStore } from "@/lib/server/store";
 
 const now = "2026-12-23T10:00:00.000Z";
@@ -205,12 +220,12 @@ const previousEnv = {
 let root = "";
 
 async function storeVerifiedGame(input: {
-  context: "lesson" | "diagnostic";
+  context: "lesson" | "diagnostic" | "final";
   nodeId?: string;
   blind?: boolean;
   brief?: GameBrief;
 }): Promise<string> {
-  const brief = input.brief ?? briefFor(input.context === "diagnostic" ? "diagnostic" : "lesson");
+  const brief = input.brief ?? briefFor(input.context);
   const blind = input.blind ?? input.context === "diagnostic";
   const key = gameArtifactKey(brief, "mock", "game-flow-test", blind);
   const outcome: GameForgeOutcome = {
@@ -299,6 +314,108 @@ async function lessonSessionWithSolvedChecks(): Promise<void> {
   });
 }
 
+async function setupFinalWithSolvedItems(): Promise<void> {
+  const store = getSessionStore();
+  await store.updateSession(activeSessionId, { phase: "final" });
+  const pathData: LearningPath = {
+    version: 1,
+    sessionId: activeSessionId,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+    nodes: [
+      {
+        ...lessonNode(),
+        status: "cleared",
+      },
+    ],
+  };
+  await store.appendEvent(activeSessionId, "path.updated", {
+    path: pathData,
+    reason: "All required nodes cleared.",
+  });
+
+  const items = [
+    AssessmentItemSchema.parse({
+      version: 1,
+      id: "itm_final_1",
+      conceptIds: ["cpt_1"],
+      strandId: "strand_1",
+      capability: "interpret",
+      tier: 3,
+      type: "mcq",
+      prompt: "Which move comes first?",
+      options: [
+        { id: "a", label: "Good first" },
+        { id: "b", label: "Bad first", misconception: "Starts backwards." },
+      ],
+      correctOptionId: "a",
+      rubric: [],
+      sourceIds: [],
+    }),
+    AssessmentItemSchema.parse({
+      version: 1,
+      id: "itm_final_2",
+      conceptIds: ["cpt_1"],
+      strandId: "strand_1",
+      capability: "transfer",
+      tier: 3,
+      type: "mcq",
+      prompt: "Apply the move to a new run.",
+      options: [
+        { id: "a", label: "Good transfer" },
+        { id: "b", label: "Bad transfer", misconception: "Starts backwards." },
+      ],
+      correctOptionId: "a",
+      rubric: [],
+      sourceIds: [],
+    }),
+  ];
+  const review = FinalReviewSchema.parse({
+    version: 1,
+    nodeIds: ["nod_1"],
+    items,
+    budgetSeconds: 300,
+    createdAt: now,
+    model: "mock",
+  });
+  await store.appendEvent(activeSessionId, "final.package", { review });
+  await store.appendEvent(activeSessionId, "final.started", {
+    budgetSeconds: 300,
+    plannedItemCount: items.length,
+  });
+  for (const [index, item] of items.entries()) {
+    const attempt = AttemptSchema.parse({
+      version: 1,
+      id: `att_final_${index + 1}`,
+      sessionId: activeSessionId,
+      itemId: item.id,
+      conceptIds: item.conceptIds,
+      capability: item.capability,
+      tier: item.tier,
+      startedAt: now,
+      submittedAt: now,
+      answer: { kind: "mcq", optionId: "a" },
+      telemetry: {
+        totalMs: 2_000,
+        selectionTrace: [],
+        revisionCount: 0,
+        rewriteCount: 0,
+        skipped: false,
+      },
+      grading: {
+        status: "correct",
+        score: 1,
+        rationale: "Right.",
+        criterionScores: [],
+        grader: "deterministic",
+        gradedAt: now,
+      },
+    });
+    await store.appendEvent(activeSessionId, "final.item.answered", { item, attempt });
+  }
+}
+
 describe("server-graded game flow", () => {
   it("grades a diagnostic run from action ids and records the insight", async () => {
     const store = getSessionStore();
@@ -344,6 +461,15 @@ describe("server-graded game flow", () => {
     expect(recorded?.type === "lesson.insight.answered" && recorded.payload.assumption).toBe(
       "The first move was wrong.",
     );
+
+    const confirmed = await answerGameInsight({
+      sessionId: activeSessionId,
+      context: "diagnostic",
+      gameKey: key,
+      response: "confirmed",
+      assumption: "Check the first rule before choosing.",
+    });
+    expect(confirmed.repair).toContain("check each decision against this reading");
 
     await expect(
       submitGameRun({
@@ -448,4 +574,210 @@ describe("server-graded game flow", () => {
       decideGameByChecks({ sessionId: activeSessionId, context: "lesson", nodeId: "nod_1" }),
     ).rejects.toThrow("Three failed runs are needed");
   });
+
+  it("shows the exact failure copy and clears the node on checks after a failed forge", async () => {
+    await lessonSessionWithSolvedChecks();
+    const store = getSessionStore();
+    const key = "d".repeat(64);
+    await store.appendEvent(activeSessionId, "game.failed", {
+      nodeId: "nod_1",
+      key,
+      context: "lesson",
+      failures: ["The informed policy ended lost."],
+      attempts: 3,
+      model: "mock",
+      promptVersion: "game-4",
+    });
+
+    const events = await store.readEvents(activeSessionId);
+    const gate = readGameGate(events, { context: "lesson", nodeId: "nod_1" });
+    const view = buildGamePanelView({
+      outcome: null,
+      gate,
+      context: "lesson",
+      nodeId: "nod_1",
+    });
+    expect(view.status).toBe("failed");
+    expect(view.failureCopy).toBe(ARTIFACT_FAILURE_COPY);
+    expect(view.open).toBe(true);
+    expect(view.needsDecision).toBe(false);
+    const logged = events.find((entry) => entry.type === "game.failed");
+    expect(logged?.type === "game.failed" && logged.payload.failures).toEqual([
+      "The informed policy ended lost.",
+    ]);
+
+    expect(await completeLessonNodeIfReady(activeSessionId, "nod_1")).toBe(true);
+    expect(latestPath(await store.readEvents(activeSessionId))?.nodes[0]?.status).toBe("cleared");
+  });
+
+  it("keeps the profile available when the diagnostic game fails to forge", async () => {
+    const store = getSessionStore();
+    const scope = ScopeSchema.parse({
+      version: 1,
+      goal: "predict how momentum changes a descent path",
+      strands: [{ id: "strand_1", label: "The update rule" }],
+      prerequisites: [],
+      verdict: "accepted",
+      diagnosticBudgetSeconds: 900,
+    });
+    const items = Array.from({ length: 8 }, (_, index) =>
+      AssessmentItemSchema.parse({
+        version: 1,
+        id: `itm_diag_${index + 1}`,
+        conceptIds: ["cpt_strand_1"],
+        strandId: "strand_1",
+        capability: "interpret",
+        tier: 1,
+        type: "mcq",
+        prompt: `Diagnostic item ${index + 1}`,
+        options: [
+          { id: "a", label: "Right" },
+          { id: "b", label: "Wrong", misconception: "Confuses velocity with position." },
+        ],
+        correctOptionId: "a",
+        rubric: [],
+        sourceIds: [],
+      }),
+    );
+    const blueprint = DiagnosticBlueprintSchema.parse({
+      version: 1,
+      id: "bp_diag_1",
+      sessionId: activeSessionId,
+      createdAt: now,
+      items,
+    });
+    const item = items[0]!;
+    const attempt = AttemptSchema.parse({
+      version: 1,
+      id: "att_diag_1",
+      sessionId: activeSessionId,
+      itemId: item.id,
+      conceptIds: item.conceptIds,
+      capability: item.capability,
+      tier: item.tier,
+      startedAt: now,
+      submittedAt: now,
+      answer: { kind: "mcq", optionId: "a" },
+      telemetry: {
+        totalMs: 4_000,
+        selectionTrace: [],
+        revisionCount: 0,
+        rewriteCount: 0,
+        skipped: false,
+      },
+      grading: {
+        status: "correct",
+        score: 1,
+        rationale: "Right.",
+        criterionScores: [],
+        grader: "deterministic",
+        gradedAt: now,
+      },
+    });
+
+    await store.updateSession(activeSessionId, { phase: "diagnostic" });
+    await store.appendEvent(activeSessionId, "scope.accepted", { scope });
+    await store.appendEvent(activeSessionId, "diagnostic.blueprint", { blueprint });
+    await store.appendEvent(activeSessionId, "diagnostic.started", {
+      blueprintId: blueprint.id,
+      budgetSeconds: 900,
+      plannedItemCount: items.length,
+    });
+    await store.appendEvent(activeSessionId, "attempt.recorded", { attempt });
+    await store.appendEvent(activeSessionId, "diagnostic.completed", {
+      reason: "finished",
+      answeredCount: 1,
+      unansweredCount: 0,
+    });
+
+    const key = "c".repeat(64);
+    await store.appendEvent(activeSessionId, "game.forged", {
+      key,
+      context: "diagnostic",
+      attempts: 1,
+      blind: true,
+      title: "Blind game",
+      subtitle: "Hold a decision back until the end.",
+      goal: "Meet the goal in three decisions.",
+      howTo: "Pick one move at each decision.",
+    });
+    await expect(generateProfile(activeSessionId)).rejects.toThrow(
+      "Finish the blind decision game",
+    );
+
+    await store.appendEvent(activeSessionId, "game.failed", {
+      key,
+      context: "diagnostic",
+      failures: ["The informed policy could not be replayed."],
+      attempts: 3,
+      model: "mock",
+      promptVersion: "game-4",
+    });
+    await generateProfile(activeSessionId);
+    const events = await store.readEvents(activeSessionId);
+    expect(events.some((entry) => entry.type === "profile.generated")).toBe(true);
+    expect((await store.getSession(activeSessionId))?.phase).toBe("profile");
+    const gate = readGameGate(events, { context: "diagnostic" });
+    const view = buildGamePanelView({ outcome: null, gate, context: "diagnostic" });
+    expect(view.status).toBe("failed");
+    expect(view.failureCopy).toBe(ARTIFACT_FAILURE_COPY);
+  });
+
+  it("closes a timed-out final as failed when the composite game is still pending", async () => {
+    const store = getSessionStore();
+    await setupFinalWithSolvedItems();
+    await store.appendEvent(activeSessionId, "game.forged", {
+      key: "e".repeat(64),
+      context: "final",
+      attempts: 1,
+      blind: false,
+      title: "Final game",
+      subtitle: "Carry the idea across three phases.",
+      goal: "Meet the goal across every phase.",
+      howTo: "Pick one move at each decision.",
+    });
+
+    const deferred = await finalizeFinalReview(activeSessionId);
+    expect(deferred?.deferred).toBe(true);
+    expect(
+      (await store.readEvents(activeSessionId)).some((entry) => entry.type === "final.completed"),
+    ).toBe(false);
+
+    const evaluation = await finishFinal(activeSessionId, { reason: "timeout" });
+    expect(evaluation?.passed).toBe(false);
+    expect(evaluation?.reopenedNodeIds).toEqual(["nod_1"]);
+    const events = await store.readEvents(activeSessionId);
+    const completed = events.find((entry) => entry.type === "final.completed");
+    expect(completed?.type === "final.completed" && completed.payload.passed).toBe(false);
+    expect(latestPath(events)?.nodes[0]?.status).toBe("needs_refresh");
+    expect((await store.getSession(activeSessionId))?.phase).toBe("final");
+  });
+
+  it("lets the checks pass a final after three failed composite game runs", async () => {
+    const store = getSessionStore();
+    await setupFinalWithSolvedItems();
+    const key = await storeVerifiedGame({ context: "final" });
+    for (let run = 0; run < 3; run += 1) {
+      const result = await submitGameRun({
+        sessionId: activeSessionId,
+        gameKey: key,
+        context: "final",
+        seed: 9,
+        actionIds: ["bad", "bad2", "lose"],
+      });
+      expect(result.status).toBe("finished");
+      if (result.status === "finished") {
+        expect(result.result.won).toBe(false);
+        expect(result.result.needsDecision).toBe(run === 2);
+      }
+    }
+    const decided = await decideGameByChecks({ sessionId: activeSessionId, context: "final" });
+    expect(decided.ok).toBe(true);
+    const events = await store.readEvents(activeSessionId);
+    expect(events.some((entry) => entry.type === "game.decided" && entry.payload.context === "final")).toBe(true);
+    const completed = events.find((entry) => entry.type === "final.completed");
+    expect(completed?.type === "final.completed" && completed.payload.passed).toBe(true);
+    expect((await store.getSession(activeSessionId))?.phase).not.toBe("final");
+  });
+
 });

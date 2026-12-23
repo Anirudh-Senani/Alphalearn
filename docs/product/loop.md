@@ -209,10 +209,15 @@ does not wait.
   no knowledge tags and no correctness feedback. The shell masks status to `playing` and the
   host verifier fails the game if win/loss copy, state or status leaks before grading.
 - **Untimed.** The diagnostic clock never covers the game.
-- **Graded by the host.** The trace is sent to the host when the learner finishes; the host
-  replays and records the outcome and insight. Correctness is never decided in the frame.
+- **Graded by the host.** The frame posts its seed and chosen action ids; the host replays
+  them against the cached verified module and derives the outcome and insight on the server.
+  Correctness is never decided in the frame. The host records `game.started` once per
+  game/seed/context, then `game.finished` and `lesson.insight.presented`, all scoped by
+  context and node. In blind mode the frame's end message sets `ready` while status stays
+  `playing` and tags stay empty until grading.
 - **No static fallback.** If forging fails, the summary shows the exact artifact-failure copy
-  and records `game.failed`; the learner can still build the profile.
+  and records `game.failed` with its context, key and verifier failures; the learner can still
+  build the profile.
 
 ## 6. Profile and inference
 
@@ -317,23 +322,28 @@ contract (copy, readouts, rules, render) and theme.
 **Clearing a node.** The node clears only when **every check in the active package has a
 correct attempt** AND the decision game's goal is met. A miss leaves the node open and the next
 check or repair follows. If the game fails to verify, or the learner has not met the goal after
-three failed runs, the app offers **"let the checks decide"**: the node then clears on its
-checks alone. This keeps a broken or stubborn interaction from blocking learning. Every check
-still requires a correct attempt, and a fresh package is required if a package was exhausted
-with a miss. Previous misses are never erased.
+three failed runs, the app offers **"let the checks decide"**: the host records `game.decided`
+(scoped to context and node) and the node then clears on its checks alone. A failed forge opens
+the gate immediately, so no three-run wait is needed. This keeps a broken or stubborn
+interaction from blocking learning. Every check still requires a correct attempt, and a fresh
+package is required if a package was exhausted with a miss. Previous misses are never erased.
 
 **Game insight.** Every finished run returns a deterministic insight generated from the
 actual trace: the chosen move, its consequence, the same-seed counterfactual from the informed
 policy, the decisive turn and the named knowledge rule the trace supports. Only ambiguous
 traces (tied knowledge rules or an untagged loss) may call a model, constrained to the
-deterministic candidate rules; it cannot invent a pattern. The learner confirms or corrects
-the reading. A correction feeds the repair note; the node still clears only under the rule
-above. Insights do not reveal a fresh game's answer before the learner plays it.
+deterministic candidate rules; it cannot invent a pattern. The host records the reading as
+`lesson.insight.presented` and the learner's confirmation or correction as
+`lesson.insight.answered`, both scoped to context, node and game key so diagnostic, lesson,
+final and quest readings never mix. A correction feeds the repair note; the node still clears
+only under the rule above. Insights do not reveal a fresh game's answer before the learner
+plays it.
 
 **Failure policy.** There is no static fallback. When forging fails, the artifact slot shows
-"We couldn't build an interaction for this lesson. We'll fix this in the next version and get
-back to you." and the host appends `game.failed` (or `artifact.failed` for explain) with the
-exact verifier failures, model and prompt version. The checks still clear the node normally.
+exactly "We couldn't build an interaction for this lesson. We'll fix this in the next version
+and get back to you." and the host appends `game.failed` (or `artifact.failed` for explain)
+with the exact verifier failures, context, node, model and prompt version. The checks still
+clear the node normally.
 
 **Adaptive challenge.** The earlier node in the same strand sets this lesson's entry tier:
 
@@ -396,15 +406,19 @@ Two artifact kinds share one host-owned shell contract: `explain` and `game`.
    cap. Failed attempts never become documents.
 6. **Cache.** Verified artifacts are cached by a content key over the brief, model, prompt
    version, kind and shell version (and `blind` for games), storing the document, module, brief,
-   probe results, attempts and metadata.
+   probe results, attempts and metadata. Game runs are replayed on the server against the
+   cached module using `lib/artifact/replay.ts` in a restricted VM context; the client never
+   supplies grades, statuses or tags.
 7. **Failure.** There is no static fallback. After the cap the UI shows the exact failure copy
    from Section 8.2 and logs `game.failed` (games) or `artifact.failed` (explain) with `key`,
-   `nodeId`, `failures`, attempts, model and prompt version. Untested artifacts are never
-   shown.
+   `nodeId` when applicable, `context`, `failures`, attempts, model and prompt version.
+   Untested artifacts are never shown.
 8. **Placement.** Games are prefetched per lesson node, one blind game is prefetched when the
    scope is accepted for the diagnostic, one composite 3-phase game is forged for the final
    review, and side quests reuse the optional nodes after the required path with a harder
-   game. Explain remains opt-in per lesson node.
+   game. Explain remains opt-in per lesson node. Game events carry `context`
+   (`lesson | diagnostic | final | quest`) and `nodeId`, so gates, runs, decisions and insights
+   stay isolated per context and node.
 
 ## 9. Home, review and pop quizzes
 
@@ -450,8 +464,13 @@ Pass rule:
 - every critical node is cleared at its target tier;
 - each includes at least one successful application or transfer demonstration;
 - no unresolved critical misconception remains;
-- the composite final game's informed line meets its goal (its misconception line ends short);
-- failed nodes reopen with fresh items, never by resetting the whole path.
+- the composite final game's informed line meets its goal (its misconception line ends short),
+  or after three failed runs the learner chooses "let the checks decide" and the item set
+  alone decides;
+- failed nodes reopen with fresh items, never by resetting the whole path;
+- if the final item set closes while a forged game is still pending, completion waits for the
+  game; a timeout or early finish in that state closes the final as failed and reopens the
+  required nodes. A failed forge counts as open, so the item set alone can pass.
 
 Immediately after grading, the report shows the before/after profile, per-node evidence,
 remaining uncertainty and the side-quest offer. The learner decides whether to take optional

@@ -10,6 +10,7 @@ const PORT = 4321;
 const BASE_URL = `http://127.0.0.1:${PORT}/v1`;
 
 let server: Server;
+let failGameForgeFor: string | null = null;
 
 const scopeProposal = {
   verdict: "accepted",
@@ -593,7 +594,9 @@ test.beforeAll(async () => {
       } else if (body.includes("You author one interactive teaching model as a JSON module")) {
         content = JSON.stringify(artifactModule);
       } else if (body.includes("You author one short, deterministic decision game")) {
-        content = JSON.stringify(gameModule);
+        const failed =
+          failGameForgeFor !== null && body.includes(`Game context: ${failGameForgeFor}`);
+        content = JSON.stringify(failed ? { broken: true } : gameModule);
       } else if (body.includes("You grade one short written answer")) {
         content = JSON.stringify({
           criterionScores: [
@@ -625,19 +628,23 @@ test.afterAll(async () => {
   );
 });
 
-async function configureProvider(page: Page) {
+test.beforeEach(() => {
+  failGameForgeFor = null;
+});
+
+async function configureProvider(page: Page, model = "mock-diag-model") {
   await open(page, "/settings");
   const removeKey = page.getByRole("button", { name: "Remove stored key" });
   if (await removeKey.count()) await removeKey.click();
   await page.getByLabel("Base URL").fill(BASE_URL);
-  await page.getByLabel("Authoring model").fill("mock-diag-model");
+  await page.getByLabel("Authoring model").fill(model);
   await page.getByLabel("API key").fill("sk-e2e-diagnostic-key");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Settings and key saved.")).toBeVisible();
 }
 
-async function reachDiagnostic(page: Page) {
-  await configureProvider(page);
+async function reachDiagnostic(page: Page, model?: string) {
+  await configureProvider(page, model);
   await open(page, "/");
   await page.getByLabel("Topic").fill("gradient descent with momentum");
   await page.getByRole("button", { name: "Begin scope" }).click();
@@ -669,6 +676,27 @@ async function playGame(
   if (options.waitForReading !== false) {
     await expect(page.getByText("Reading this run")).toBeVisible({ timeout: 20_000 });
   }
+}
+
+async function playLosingGame(page: Page, expectedRuns: number): Promise<void> {
+  const iframe = page.locator('iframe[title^="Decision game:"]').first();
+  await expect(iframe).toBeVisible({ timeout: 30_000 });
+  const frame = iframe.contentFrame();
+  await frame.getByRole("button", { name: /Crank beta/ }).click();
+  await frame.getByRole("button", { name: /Raise lr/ }).click();
+  await frame.getByRole("button", { name: /Push harder/ }).click();
+  await expect(frame.getByRole("button", { name: /Crank beta/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Record this run" }).click();
+  await expect(
+    page.getByText(`${expectedRuns} run${expectedRuns === 1 ? "" : "s"} recorded`),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Reading this run")).toBeVisible({ timeout: 20_000 });
+}
+
+async function resetGame(page: Page): Promise<void> {
+  const frame = page.locator('iframe[title^="Decision game:"]').first().contentFrame();
+  await frame.getByRole("button", { name: "Start over" }).click();
+  await expect(frame.getByRole("button", { name: /Tune beta/ })).toBeVisible();
 }
 
 test("runs an adaptive diagnostic, captures telemetry and grades written answers", async ({ page }) => {
@@ -804,8 +832,8 @@ test("turns a repeated miss into a calibration checkpoint before planning", asyn
   ).toBeVisible();
 });
 
-async function reachLesson(page: Page) {
-  await reachDiagnostic(page);
+async function reachLesson(page: Page, model?: string) {
+  await reachDiagnostic(page, model);
   await page.getByRole("button", { name: "Start the diagnostic" }).click();
   await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
   await page.getByRole("radio").first().check();
@@ -909,6 +937,179 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
     page.getByRole("heading", { name: "The next piece builds on that", level: 2 }),
   ).toBeVisible();
   await expect(page.getByText("Choosing beta", { exact: true })).toBeVisible();
+});
+
+test("keeps the profile available when the diagnostic game fails to build", async ({ page }) => {
+  failGameForgeFor = "diagnostic";
+  await reachDiagnostic(page, "mock-diag-fail-diagnostic");
+  await page.getByRole("button", { name: "Start the diagnostic" }).click();
+  await expect(page.getByText("strand_1 tier 1: pick the statement that holds.")).toBeVisible();
+  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Finish now" }).click();
+
+  await expect(page.getByRole("heading", { name: "That's the diagnostic done" })).toBeVisible();
+  await expect(
+    page.getByText(
+      "We couldn't build an interaction for this lesson. We'll fix this in the next version and get back to you.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Build the profile" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Let the checks decide" })).toHaveCount(0);
+
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+  const events = (
+    await readFile(
+      path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
+      "utf8",
+    )
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map(
+      (line) =>
+        JSON.parse(line) as {
+          type: string;
+          payload: { context?: string; failures?: string[] };
+        },
+    );
+  const failed = events.find(
+    (event) => event.type === "game.failed" && event.payload.context === "diagnostic",
+  );
+  expect(failed?.payload.failures?.length).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Build the profile" }).click();
+  await expect(page.getByRole("heading", { name: "What we noticed", level: 2 })).toBeVisible();
+});
+
+test("shows the exact failure copy when a lesson game fails and clears on checks", async ({
+  page,
+}) => {
+  failGameForgeFor = "lesson";
+  await reachLesson(page, "mock-diag-fail-lesson");
+
+  await expect(
+    page.getByText(
+      "We couldn't build an interaction for this lesson. We'll fix this in the next version and get back to you.",
+    ),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('iframe[title^="Decision game:"]')).toHaveCount(0);
+  await expect(page.getByText("Not built", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Let the checks decide" })).toHaveCount(0);
+
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+  const events = (
+    await readFile(
+      path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
+      "utf8",
+    )
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map(
+      (line) =>
+        JSON.parse(line) as {
+          type: string;
+          payload: { context?: string; nodeId?: string; failures?: string[] };
+        },
+    );
+  const failed = events.find(
+    (event) =>
+      event.type === "game.failed" &&
+      event.payload.context === "lesson" &&
+      typeof event.payload.nodeId === "string",
+  );
+  expect(failed?.payload.failures?.length).toBeGreaterThan(0);
+
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(page.getByText("That check passed")).toBeVisible();
+  await page.getByLabel("Your answer").fill("9");
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(
+    page.getByText("Every check for this node is right and the game requirement is settled"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Let the checks decide" })).toHaveCount(0);
+});
+
+test("replays a failed game run, then confirms and corrects the reading", async ({ page }) => {
+  await reachLesson(page);
+  await playLosingGame(page, 1);
+  await expect(
+    page.getByText("This run fell short of the goal. Use the game's reset button for another attempt."),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Confirm this reading" }).click();
+  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Repair plan: on the next run, check each decision against this reading"),
+  ).toBeVisible();
+
+  await resetGame(page);
+  const frame = page.locator('iframe[title^="Decision game:"]').first().contentFrame();
+  await frame.getByRole("button", { name: /Tune beta/ }).click();
+  await frame.getByRole("button", { name: /Lower lr/ }).click();
+  await frame.getByRole("button", { name: /Hold course/ }).click();
+  await page.getByRole("button", { name: "Record this run" }).click();
+  await expect(page.getByText("Goal met", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Reading this run")).toBeVisible();
+
+  const reading = page.locator("#game-insight-reading");
+  await reading.fill("I had the coefficient direction backwards.");
+  await page.getByRole("button", { name: "Save correction" }).click();
+  await expect(page.getByText("Corrected", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Repair plan: target this correction on the next run — I had the coefficient direction backwards.",
+    ),
+  ).toBeVisible();
+});
+
+test("lets the checks decide after three failed lesson runs", async ({ page }) => {
+  await reachLesson(page);
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(page.getByText("That check passed")).toBeVisible();
+  await page.getByLabel("Your answer").fill("9");
+  await page.getByRole("button", { name: "Submit check" }).click();
+  await expect(
+    page.getByText("Every check in this lesson is right. The decision game goal is still open"),
+  ).toBeVisible();
+
+  await playLosingGame(page, 1);
+  await expect(page.getByRole("button", { name: "Let the checks decide" })).toHaveCount(0);
+  await resetGame(page);
+  await playLosingGame(page, 2);
+  await expect(page.getByRole("button", { name: "Let the checks decide" })).toHaveCount(0);
+  await resetGame(page);
+  await playLosingGame(page, 3);
+
+  await expect(page.getByRole("button", { name: "Let the checks decide" })).toBeVisible();
+  await expect(
+    page.getByText("Three runs have not met the goal. You can play again, or let the checks decide."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Let the checks decide" }).click();
+  await expect(
+    page.getByText("Every check for this node is right and the game requirement is settled"),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+  const types = (
+    await readFile(
+      path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),
+      "utf8",
+    )
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => (JSON.parse(line) as { type: string }).type);
+  expect(types).toContain("game.decided");
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByRole("heading", { name: "The next piece builds on that", level: 2 }),
+  ).toBeVisible();
 });
 
 async function clearCurrentNode(page: Page) {

@@ -378,6 +378,17 @@ describe("game audit", () => {
     expect(auditGameHtml(html)).toBeNull();
   });
 
+  it("accepts layout roles set through attribute objects", () => {
+    const helperRender = renderSource
+      .replace('scene.setAttribute("data-alphalearn-role", "scene");', 'scene.setAttribute("data-alphalearn-role", "scene");')
+      .replace('readouts.setAttribute("data-alphalearn-role", "readouts");', 'readouts.setAttribute("data-alphalearn-role", "readouts");');
+    expect(auditGameModule({ ...gameModule, render: helperRender })).toEqual([]);
+    const objectRender = renderSource
+      .replace('scene.setAttribute("data-alphalearn-role", "scene");', 'el("g", { "data-alphalearn-role": "scene" });')
+      .replace('readouts.setAttribute("data-alphalearn-role", "readouts");', 'el("g", { \'data-alphalearn-role\': \'readouts\' });');
+    expect(auditGameModule({ ...gameModule, render: objectRender })).toEqual([]);
+  });
+
   it("rejects nondeterminism, network access, controls and document breakouts", () => {
     const picky = (overrides: Partial<GameModule>) =>
       auditGameModule({ ...gameModule, ...overrides }).join(" | ");

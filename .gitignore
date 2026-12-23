@@ -26,6 +26,7 @@ test-results/
 .ga-tmp/
 .tmp-e2e/
 .tmp-e2e-config/
+.tmp-real-game-evidence/
 *.log
 .DS_Store
 

@@ -63,7 +63,11 @@ export async function decideGameAction(input: unknown): Promise<GameDecideState>
   if (!parsed.success) return { status: "error", message: "That game decision could not be read." };
   try {
     const result = await decideGameByChecks(parsed.data);
-    revalidatePath(`/sessions/${parsed.data.sessionId}`);
+    // Lesson and quest keep the cleared panel up until the learner presses
+    // Continue, so the decision updates local state without replacing the view.
+    if (parsed.data.context === "final" || parsed.data.context === "diagnostic") {
+      revalidatePath(`/sessions/${parsed.data.sessionId}`);
+    }
     return { status: "ok", cleared: result.cleared };
   } catch (error) {
     return { status: "error", message: toActionError(error, "The checks could not decide.").message };

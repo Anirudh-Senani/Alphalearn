@@ -113,7 +113,9 @@ function scan(
 
 export function hasLayoutRole(source: string, role: string): boolean {
   return new RegExp(
-    `(?:setAttribute\\(\\s*["']data-alphalearn-role["']\\s*,\\s*["']${role}["']|data-alphalearn-role\\s*=\\s*["']${role}["'])`,
+    `(?:setAttribute\\(\\s*["']data-alphalearn-role["']\\s*,\\s*["']${role}["']` +
+      `|["']data-alphalearn-role["']\\s*:\\s*["']${role}["']` +
+      `|data-alphalearn-role\\s*=\\s*["']${role}["'])`,
   ).test(source);
 }
 

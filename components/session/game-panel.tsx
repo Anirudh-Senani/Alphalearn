@@ -27,11 +27,13 @@ export function GamePanel({
   initial,
   variant = "section",
   onGraded,
+  onDecided,
 }: {
   sessionId: string;
   initial: GamePanelView;
   variant?: "section" | "plain";
   onGraded?: (result: GameRunResultView) => void;
+  onDecided?: (result: { open: boolean; cleared: boolean }) => void;
 }) {
   const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -145,7 +147,8 @@ export function GamePanel({
       }
       setDecided(true);
       setView((current) => ({ ...current, decided: true, open: true, needsDecision: false }));
-      router.refresh();
+      onDecided?.({ open: true, cleared: state.cleared === true });
+      if (view.context === "final" || view.context === "diagnostic") router.refresh();
     } catch {
       setError("The checks could not be recorded. Try again.");
     } finally {
@@ -175,13 +178,17 @@ export function GamePanel({
         <span className="mono-label text-ink-faint">
           {view.status === "failed"
             ? "Not built"
-            : view.open && view.failedRuns > 0 && !view.won
-              ? "Checks decide"
-              : view.won
-                ? "Goal met"
-                : view.runs > 0
-                  ? `${view.failedRuns} run${view.failedRuns === 1 ? "" : "s"} recorded`
-                  : "Verified game"}
+            : view.context === "diagnostic"
+              ? view.runs > 0
+                ? "Run recorded"
+                : "Verified game"
+              : view.open && view.failedRuns > 0 && !view.won
+                ? "Checks decide"
+                : view.won
+                  ? "Goal met"
+                  : view.runs > 0
+                    ? `${view.failedRuns} run${view.failedRuns === 1 ? "" : "s"} recorded`
+                    : "Verified game"}
         </span>
       </div>
 
@@ -218,10 +225,10 @@ export function GamePanel({
                 ? "Choices are recorded and graded after the run."
                 : "Choices here are checked against the goal."}
             </span>
-            {message ? (
+            {message && message.trace.length > 0 ? (
               <>
                 <span className="tabular-nums">
-                  Decision {Math.max(1, message.trace.length)} of 5
+                  {message.trace.length} decision{message.trace.length === 1 ? "" : "s"} made
                 </span>
                 {message.phase && message.phase !== "all" ? <span>{message.phase}</span> : null}
               </>
@@ -251,14 +258,14 @@ export function GamePanel({
                     : "This run fell short of the goal. Use the game's reset button for another attempt."}
               </p>
             ) : null}
-            {view.needsDecision && !open ? (
+            {view.needsDecision && !open && view.context !== "diagnostic" ? (
               <button type="button" onClick={() => void decide()} disabled={busy} className="btn btn-creux">
                 Let the checks decide
               </button>
             ) : null}
           </div>
 
-          {view.needsDecision && !open ? (
+          {view.needsDecision && !open && view.context !== "diagnostic" ? (
             <p className="mt-2 max-w-xl text-xs leading-relaxed text-ink-faint">
               Three runs have not met the goal. You can play again, or let the checks decide.
             </p>

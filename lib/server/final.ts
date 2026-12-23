@@ -58,13 +58,36 @@ export async function loadFinal(sessionId: string): Promise<LoadedFinal | null> 
   const events = await store.readEvents(sessionId);
   const path = latestPath(events);
   const record = readFinal(events);
+  const baseEvaluation = path && record.review ? evaluateRecord(record, path) : null;
+  let evaluation = baseEvaluation;
+  // A final that failed only because the composite game was not met carries a
+  // failed completion record, while the item outcomes themselves all passed.
+  // Mark those reopened nodes as not holding so the summary names them.
+  if (
+    baseEvaluation &&
+    record.completed &&
+    !record.completed.passed &&
+    baseEvaluation.passed &&
+    record.completed.reopenedNodeIds.length > 0
+  ) {
+    const reopened = new Set(record.completed.reopenedNodeIds);
+    evaluation = {
+      ...baseEvaluation,
+      passed: false,
+      clearedNodeIds: baseEvaluation.clearedNodeIds.filter((id) => !reopened.has(id)),
+      reopenedNodeIds: record.completed.reopenedNodeIds,
+      outcomes: baseEvaluation.outcomes.map((outcome) =>
+        reopened.has(outcome.nodeId) ? { ...outcome, passed: false } : outcome,
+      ),
+    };
+  }
   return {
     session,
     events,
     path,
     record,
     snapshot: snapshotFinal(record, new Date()),
-    evaluation: path && record.review ? evaluateRecord(record, path) : null,
+    evaluation,
   };
 }
 

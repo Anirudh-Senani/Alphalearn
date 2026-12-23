@@ -50,6 +50,7 @@ interface BrowserReplayResult {
   error?: string;
   status: string;
   trace: unknown;
+  state?: unknown;
   progress?: number;
   phase?: string;
   ms: number;
@@ -75,6 +76,17 @@ function parseTrace(raw: unknown): GameTraceEntry[] | null {
 function traceLabel(trace: GameTraceEntry[]): string {
   const ids = trace.map((entry) => entry.id).join(" -> ");
   return ids ? `trace: ${ids}` : "empty trace";
+}
+
+function stateLabel(state: unknown): string {
+  if (state === undefined) return "";
+  try {
+    const serialized = JSON.stringify(state);
+    if (!serialized) return "";
+    return `; final state: ${serialized.length > 400 ? `${serialized.slice(0, 400)}...` : serialized}`;
+  } catch {
+    return "";
+  }
 }
 
 function displayOutcome(status: GameOutcome): string {
@@ -236,6 +248,7 @@ export async function verifyGame(options: GameVerifyOptions): Promise<GameVerifi
               ok: true,
               status: api.status(),
               trace: api.trace(),
+              state: api.state(),
               progress: api.progress(),
               phase: api.phase(),
               ms: performance.now() - startedAt,
@@ -256,7 +269,7 @@ export async function verifyGame(options: GameVerifyOptions): Promise<GameVerifi
           informedTrace = parsed;
           if (informed.status !== "won") {
             failures.push(
-              `The informed policy should meet the goal, but ended with status "${informed.status}" after ${parsed.length} decisions (${traceLabel(parsed)}).`,
+              `The informed policy should meet the goal, but ended with status "${informed.status}" after ${parsed.length} decisions (${traceLabel(parsed)}${stateLabel(informed.state)}).`,
             );
           }
           if (informed.ms > GAME_REPLAY_BUDGET_MS) {
@@ -281,11 +294,11 @@ export async function verifyGame(options: GameVerifyOptions): Promise<GameVerifi
           misconceptionTrace = parsed;
           if (misconception.status === "won") {
             failures.push(
-              `The misconception policy should end short of the goal, but met it after ${parsed.length} decisions (${traceLabel(parsed)}).`,
+              `The misconception policy should end short of the goal, but met it after ${parsed.length} decisions (${traceLabel(parsed)}${stateLabel(misconception.state)}).`,
             );
           } else if (misconception.status !== "lost") {
             failures.push(
-              `The misconception policy should end short of the goal, but ended with status "${misconception.status}" after ${parsed.length} decisions (${traceLabel(parsed)}).`,
+              `The misconception policy should end short of the goal, but ended with status "${misconception.status}" after ${parsed.length} decisions (${traceLabel(parsed)}${stateLabel(misconception.state)}).`,
             );
           }
           if (misconception.ms > GAME_REPLAY_BUDGET_MS) {

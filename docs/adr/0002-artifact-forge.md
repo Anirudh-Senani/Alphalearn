@@ -79,10 +79,18 @@ host-owned shell contract. The model authors data, not documents.
    learner confirms or corrects the reading. A correction feeds repair text and never
    bypasses the node rule.
 10. **Grading boundary.** The game frame never decides correctness or updates progression.
-    The host receives the trace, replays it against the cached module and records the
-    outcome. The node clears only when every check in the active package has a correct
-    attempt and the game goal is met; after three failed runs or a failed forge the learner
-    may choose "let the checks decide".
+    The client sends only the seed and chosen action ids; the server replays them against the
+    cached verified module in a restricted VM context and records `game.started` (once per
+    game/seed/context), `game.finished` and `lesson.insight.presented`. Insight confirmation
+    and correction record `lesson.insight.answered`. All game events carry `context`
+    (`lesson`, `diagnostic`, `final`, `quest`) and `nodeId` where applicable, so runs,
+    decisions and readings stay isolated per context and node. In blind mode the shell's
+    end message sets `ready` while forcing status to `playing` and stripping tags. The node
+    clears only when every check in the active package has a correct attempt and the game
+    goal is met; after three failed runs or a failed forge the learner may choose "let the
+    checks decide", which records `game.decided`. A failed forge opens the gate immediately.
+    A timed-out or early-finished final whose forged game is still pending fails and reopens
+    the required nodes.
 
 Game-Anything is reused as an adapted contract under MIT; see ADR 0003 and
 `THIRD_PARTY_NOTICES.md`.

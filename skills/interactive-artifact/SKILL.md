@@ -98,6 +98,9 @@ Do not use it for grading logic. Artifacts never own correctness, scores or prog
   the stage.
 - `render(stage, state, view)` receives `{ turn, status, progress, phase, lastActionId,
   lastActionLabel }`. In a blind game `status` is always `"playing"` until the host grades.
+- The host shell posts `{ type, version, seed, status, ready, progress, phase, trace }` to its
+  parent. In blind mode it forces status to `"playing"`, strips trace tags, and only sets
+  `ready` at the end of the run, so no outcome leaks before server grading or replay.
 
 ## Stage layout contract (both kinds)
 
@@ -185,9 +188,16 @@ Every graded run derives a deterministic readable insight from the actual trace:
 - the named knowledge rule pattern (`K<n>:follow` or `K<n>:violate`) with its statement.
 
 Only ambiguous traces (tied top rules or an untagged loss) may ask a model to interpret a
-restricted candidate set; it cannot invent a pattern. The learner confirms or corrects the
-reading, and a correction feeds the lesson's repair note. Insight never reveals a fresh game's
-answer before the learner plays it.
+restricted candidate set; it cannot invent a pattern. The client sends only the seed and action
+ids; the server replays them against the cached verified module in a restricted VM context and
+records `game.started` (once per game/seed/context), `game.finished` and
+`lesson.insight.presented`. The learner confirms or corrects the reading, recorded as
+`lesson.insight.answered`; events carry `context` and `nodeId` so lesson, diagnostic, final and
+quest readings never mix. A correction feeds the lesson's repair note. Insight never reveals a
+fresh game's answer before the learner plays it.
+
+After three failed runs (or immediately after a failed forge) "let the checks decide" records
+`game.decided` scoped to the context and node, and the node clears on its checks alone.
 
 ## Authoring checklist
 
