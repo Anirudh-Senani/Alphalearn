@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { submitExtensionAction } from "@/app/sessions/[id]/extension-actions";
 import type { ExtensionView } from "@/lib/server/extension";
@@ -22,6 +22,23 @@ export function LessonExtension({
   const [skipped, setSkipped] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null);
+  const skippedRef = useRef<HTMLParagraphElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const focusTarget = useRef<"result" | "skipped" | "input" | null>(null);
+
+  useEffect(() => {
+    if (focusTarget.current === "result" && view?.response && view.feedback) {
+      resultHeadingRef.current?.focus();
+    } else if (focusTarget.current === "skipped" && skipped) {
+      skippedRef.current?.focus();
+    } else if (focusTarget.current === "input" && !skipped && !view?.feedback) {
+      textareaRef.current?.focus();
+    } else {
+      return;
+    }
+    focusTarget.current = null;
+  }, [view, skipped]);
 
   function submit() {
     if (!response.trim() || pending) return;
@@ -32,7 +49,10 @@ export function LessonExtension({
         setError(result.message);
         return;
       }
-      if ("view" in result) setView(result.view);
+      if ("view" in result) {
+        focusTarget.current = "result";
+        setView(result.view);
+      }
       setSkipped(false);
     });
   }
@@ -48,8 +68,14 @@ export function LessonExtension({
       </div>
 
       {view?.response && view.feedback ? (
-        <div aria-live="polite">
-          <h4 className="serif-title mt-2 text-lg">A connection to carry forward</h4>
+        <div>
+          <h4
+            ref={resultHeadingRef}
+            tabIndex={-1}
+            className="serif-title mt-2 text-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            A connection to carry forward
+          </h4>
           <p className="mt-1 text-xs leading-relaxed text-ink-faint">
             Your words: “{view.response}”
           </p>
@@ -93,15 +119,22 @@ export function LessonExtension({
           </div>
         </div>
       ) : skipped ? (
-        <div aria-live="polite" className="mt-2">
-          <p className="text-sm leading-relaxed text-ink-muted">
+        <div className="mt-2">
+          <p
+            ref={skippedRef}
+            tabIndex={-1}
+            className="text-sm leading-relaxed text-ink-muted outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
             Skipped. Later lessons will give more to build on — skipping has no penalty and records
             no evidence about ability or interest.
           </p>
           <button
             type="button"
             className="mt-2 text-xs text-accent hover:underline"
-            onClick={() => setSkipped(false)}
+            onClick={() => {
+              focusTarget.current = "input";
+              setSkipped(false);
+            }}
           >
             Share a connection after all
           </button>
@@ -118,6 +151,7 @@ export function LessonExtension({
             Your connection to {nodeLabel}
           </label>
           <textarea
+            ref={textareaRef}
             id={`extension-${nodeId}`}
             value={response}
             onChange={(event) => setResponse(event.target.value)}
@@ -140,6 +174,7 @@ export function LessonExtension({
               type="button"
               onClick={() => {
                 setError(null);
+                focusTarget.current = "skipped";
                 setSkipped(true);
               }}
               disabled={pending}
@@ -175,7 +210,9 @@ function FeedbackGroup({
 }) {
   return (
     <div className={`rounded-lg border p-3 ${open ? "border-accent/30 bg-accent/5" : "border-border"}`}>
-      <p className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">{title}</p>
+      <h5 className="m-0 font-mono text-[0.625rem] font-normal uppercase tracking-[0.08em] text-ink-faint">
+        {title}
+      </h5>
       {items.length === 0 ? (
         <p className="mt-1 text-xs leading-relaxed text-ink-faint">{empty}</p>
       ) : (

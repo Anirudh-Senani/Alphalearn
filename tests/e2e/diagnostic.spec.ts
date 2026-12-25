@@ -924,6 +924,22 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("Every check for this node is right")).toBeVisible();
 
+  const extension = page.locator('section[aria-label="Optional lesson extension"]');
+  await expect(extension).toBeVisible();
+  await extension.getByRole("button", { name: "No idea yet — continue" }).click();
+  await expect(extension.locator('[tabindex="-1"]').filter({ hasText: "Skipped." })).toBeFocused();
+  await extension.getByRole("button", { name: "Share a connection after all" }).click();
+  const connection = extension.getByRole("textbox", { name: /Your connection to/ });
+  await expect(connection).toBeFocused();
+  await connection.fill(
+    "Momentum carries the previous velocity forward, so it keeps a running average of past gradients.",
+  );
+  await extension.getByRole("button", { name: "Share connection" }).click();
+  await expect(
+    extension.getByRole("heading", { name: "A connection to carry forward" }),
+  ).toBeFocused();
+  await expect(extension.getByRole("heading", { name: "Supported by the lesson" })).toBeVisible();
+
   const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
   const eventsRaw = await readFile(
     path.join(process.cwd(), ".tmp-e2e", "sessions", sessionId, "events.jsonl"),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef } from "react";
 
 import {
   INITIAL_OPPORTUNITY_STATE,
@@ -22,6 +22,23 @@ export function OpportunityCostPrototype() {
   const currentCase = currentOpportunityCase(state);
   const chosenRef = useRef<HTMLButtonElement>(null);
   const alternativeRef = useRef<HTMLButtonElement>(null);
+  const stageHeadingRef = useRef<HTMLHeadingElement>(null);
+  const previousStage = useRef(state.stage);
+  const previousCaseId = useRef(state.caseId);
+
+  useEffect(() => {
+    const stageChanged = previousStage.current !== state.stage;
+    const caseChanged = previousCaseId.current !== state.caseId;
+    const enteredCompare =
+      state.stage === "compare" &&
+      ((stageChanged && previousStage.current === "choose") || caseChanged);
+    const resetToChoose = stageChanged && state.stage === "choose" && previousStage.current === "compare";
+    if (enteredCompare || resetToChoose) {
+      stageHeadingRef.current?.focus();
+    }
+    previousStage.current = state.stage;
+    previousCaseId.current = state.caseId;
+  }, [state.stage, state.caseId]);
 
   function place(destination: OpportunityDestination) {
     if (state.stage !== "compare" || !state.choice) return;
@@ -63,7 +80,7 @@ export function OpportunityCostPrototype() {
   const firstPlacementForCase = state.firstAnswerByCase[state.caseId] ?? null;
 
   return (
-    <main className={styles.page}>
+    <div className={styles.page}>
       <header className={styles.topline}>
         <div>
           <p className="mono-label">AlphaLearn · activity engine slice</p>
@@ -90,12 +107,14 @@ export function OpportunityCostPrototype() {
         />
       </nav>
 
-      <div className={styles.workbench} aria-live="polite">
+      <div className={styles.workbench}>
         {state.stage === "choose" ? (
           <div className={styles.stage}>
             <div className={styles.stageIntro}>
               <p className={styles.eyebrow}>A small choice, with a real trade-off</p>
-              <h2>You have one free hour before dinner.</h2>
+              <h2 ref={stageHeadingRef} tabIndex={-1} className={styles.stageHeading}>
+                You have one free hour before dinner.
+              </h2>
               <p>
                 Pick the use you want most right now. There is no “best” personal choice here — both
                 options stay visible next so you can mark the cost.
@@ -117,7 +136,11 @@ export function OpportunityCostPrototype() {
               />
             </div>
 
-            <div className={styles.resourceTrack} aria-label="One hour can be used for one of these options">
+            <div
+              className={styles.resourceTrack}
+              role="img"
+              aria-label="One hour can be used for either the paid design task or meeting Maya, not both."
+            >
               <div className={styles.hourToken}>1 hr</div>
               <div className={styles.trackBranch} aria-hidden="true">
                 <span />
@@ -158,7 +181,9 @@ export function OpportunityCostPrototype() {
 
             <div className={styles.stageIntro}>
               <p className={styles.eyebrow}>{currentCase.eyebrow}</p>
-              <h2>{currentCase.prompt}</h2>
+              <h2 ref={stageHeadingRef} tabIndex={-1} className={styles.stageHeading}>
+                {currentCase.prompt}
+              </h2>
               <p>
                 {currentCase.context} {currentCase.sourceNote}
               </p>
@@ -294,11 +319,10 @@ export function OpportunityCostPrototype() {
               ) : null}
             </div>
 
-            <div className={styles.feedbackRow} aria-live="polite">
+            <div className={styles.feedbackRow} role="status" aria-live="polite">
               {state.feedback ? (
                 <div
                   className={state.marker === "alternative" && !state.preview ? styles.successInsight : styles.repairInsight}
-                  role="status"
                 >
                   <span className={styles.insightMark} aria-hidden="true">
                     {state.marker === "alternative" ? "✓" : "↺"}
@@ -430,7 +454,7 @@ export function OpportunityCostPrototype() {
           Start over
         </button>
       </footer>
-    </main>
+    </div>
   );
 }
 
@@ -446,9 +470,15 @@ function Step({
   done: boolean;
 }) {
   return (
-    <div className={styles.step} data-current={current} data-done={done}>
-      <span className={styles.stepNumber}>{done ? "✓" : number}</span>
+    <div
+      className={styles.step}
+      data-current={current}
+      data-done={done}
+      aria-current={current ? "step" : undefined}
+    >
+      <span className={styles.stepNumber} aria-hidden="true">{done ? "✓" : number}</span>
       <span>{label}</span>
+      <span className="sr-only">{current ? " current step" : done ? " done" : " upcoming"}</span>
     </div>
   );
 }

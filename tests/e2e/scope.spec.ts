@@ -117,11 +117,37 @@ test("proposes, edits and accepts a scope into a timed diagnostic", async ({ pag
     .getByRole("button", { name: "Not sure yet — go to the diagnostic" })
     .click();
   await expect(
+    page.getByRole("heading", { name: "Skipped — the diagnostic is next." }),
+  ).toBeFocused();
+  await expect(
     page.getByRole("heading", { name: "Let's see what's already there", level: 2 }),
   ).toBeVisible();
   await expect(page.getByRole("list", { name: "Session stages" })).toContainText("Diagnose");
   await expect(
     page.getByText("find out which fundamentals are already in place", { exact: false }),
+  ).toBeVisible();
+});
+
+test("keeps keyboard focus on the orientation confirmation after choosing a focus", async ({
+  page,
+}) => {
+  await configureProvider(page);
+  await startTopic(page, "gradient descent with momentum");
+  await page.getByRole("button", { name: "Propose scope" }).click();
+  await expect(page.getByText("The update rule")).toBeVisible();
+  await page.getByRole("radio", { name: "15 minutes" }).check();
+  await page.getByRole("button", { name: "Accept scope & start diagnostic" }).click();
+
+  const choices = page.getByRole("group", { name: "Orientation focus choices" });
+  await expect(choices.getByRole("button")).toHaveCount(3);
+  await choices.getByRole("button").first().click();
+  await expect(
+    page.getByRole("heading", { name: "The first example will follow your focus." }),
+  ).toBeFocused();
+  await expect(
+    page.getByText(
+      "Stated topic focus can adjust the example framing only; the timed diagnostic is unchanged.",
+    ),
   ).toBeVisible();
 });
 

@@ -368,6 +368,13 @@ Response-check and game policy replay verification remain in their existing host
   orientation skip before the timed diagnostic, plus the existing learning-loop, game, review,
   memory, and shell journeys. Automated keyboard, accessible-name, reduced-motion, responsive,
   and non-leakage assertions are part of the contract/component coverage.
+- Automated accessibility pre-review: `tests/e2e/accessibility.spec.ts` exercises the
+  opportunity-cost slice (single main landmark, keyboard stage/marker/case/reset focus, status
+  announcements, text-equivalent view, reduced-motion styles, 375 px reflow and 24 px target) and
+  the Memory activity-evidence surface (pattern review descriptions and correction control names).
+  Orientation/extension focus assertions live in the scope and diagnostic browser journeys. The
+  findings, fixes and remaining human AT protocol are recorded in
+  `docs/product/assistive-technology-adapter-review.md`.
 
 ### 7.7 Deferred human release gates
 
@@ -379,7 +386,9 @@ automated coding environment:
    correction surface in Memory, and the orientation/extension integrations in lesson/diagnostic
    entry). A human reviewer must confirm screen-reader announcements, focus order, keyboard-only
    operation, reduced-motion behavior, and accessible-name/state fidelity with real assistive
-   technology before release.
+   technology before release. An automated Chromium AX-tree/keyboard/reduced-motion/reflow
+   pre-review and its fixes are recorded in `docs/product/assistive-technology-adapter-review.md`;
+   that pre-review does not satisfy the human AT signoff, which remains outstanding.
 2. **D8 usability rounds**, using the provisional plan: Round 1 with 6–8 varied participants to
    find issues, then revise; review provisional thresholds before Round 2 with 8–12 varied
    participants. Round 2 targets at least 80% (rounded up) success per core task: identify

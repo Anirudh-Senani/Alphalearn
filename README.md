@@ -58,6 +58,7 @@ reduced motion).
 - [Experience implementation plan](docs/product/implementation-plan.md)
 - [Vision prototype brief](docs/product/prototype-brief.md)
 - [Opportunity-cost storyboard](docs/product/storyboard-opportunity-cost.md)
+- [Assistive-technology adapter review record](docs/product/assistive-technology-adapter-review.md)
 - [Open the opportunity-cost interaction prototype](/prototype/opportunity-cost)
 - [Stack decision](docs/adr/0001-local-web-stack.md)
 - [Artifact generation decision](docs/adr/0002-artifact-forge.md)

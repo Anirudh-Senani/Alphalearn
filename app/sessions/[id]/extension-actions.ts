@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import type { ExtensionView } from "@/lib/server/extension";
@@ -27,8 +26,9 @@ export async function submitExtensionAction(input: {
     return { status: "error", message: "Write a short connection, or skip with No idea yet." };
   }
   try {
+    // The client keeps the returned view; this dynamic session route reloads persisted
+    // extension evidence on its next refresh or navigation, so no route invalidation is needed.
     const view = await submitLessonExtension(parsed.data);
-    revalidatePath(`/sessions/${parsed.data.sessionId}`);
     return { status: "ok", view };
   } catch (error) {
     return {

@@ -168,7 +168,9 @@ export default async function MemoryPage() {
                     {pattern.sessionIds.length} sessions · {pattern.contexts.length} contexts
                   </span>
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-ink">{pattern.summary}</p>
+                <p id={`${pattern.id}-context`} className="mt-2 text-sm leading-relaxed text-ink">
+                  {pattern.summary}
+                </p>
                 <p className="mt-1 text-xs leading-relaxed text-ink-faint">
                   {pattern.threshold}. Review: {pattern.review}.{" "}
                   {pattern.reviewNote ? `Your note: ${pattern.reviewNote}` : ""}
@@ -180,12 +182,24 @@ export default async function MemoryPage() {
                   <form action={reviewActivityPatternAction}>
                     <input type="hidden" name="patternId" value={pattern.id} />
                     <input type="hidden" name="review" value="confirmed" />
-                    <button type="submit" className="btn btn-ghost btn-sm">Confirm</button>
+                    <button
+                      type="submit"
+                      className="btn btn-ghost btn-sm"
+                      aria-describedby={`${pattern.id}-context`}
+                    >
+                      Confirm
+                    </button>
                   </form>
                   <form action={reviewActivityPatternAction}>
                     <input type="hidden" name="patternId" value={pattern.id} />
                     <input type="hidden" name="review" value="dismissed" />
-                    <button type="submit" className="btn btn-ghost btn-sm">Dismiss pattern</button>
+                    <button
+                      type="submit"
+                      className="btn btn-ghost btn-sm"
+                      aria-describedby={`${pattern.id}-context`}
+                    >
+                      Dismiss pattern
+                    </button>
                   </form>
                   <form action={reviewActivityPatternAction} className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="patternId" value={pattern.id} />
@@ -194,16 +208,29 @@ export default async function MemoryPage() {
                       name="note"
                       maxLength={600}
                       placeholder="What fits better?"
-                      aria-label="Correction note"
+                      aria-label="What fits better for this pattern?"
+                      aria-describedby={`${pattern.id}-context`}
                       className="field mt-0 w-56"
                     />
-                    <button type="submit" className="btn btn-ghost btn-sm">Save correction</button>
+                    <button
+                      type="submit"
+                      className="btn btn-ghost btn-sm"
+                      aria-describedby={`${pattern.id}-context`}
+                    >
+                      Save correction
+                    </button>
                   </form>
                   {pattern.review !== "unreviewed" ? (
                     <form action={reviewActivityPatternAction}>
                       <input type="hidden" name="patternId" value={pattern.id} />
                       <input type="hidden" name="review" value="unreviewed" />
-                      <button type="submit" className="btn btn-ghost btn-sm">Reopen review</button>
+                      <button
+                        type="submit"
+                        className="btn btn-ghost btn-sm"
+                        aria-describedby={`${pattern.id}-context`}
+                      >
+                        Reopen review
+                      </button>
                     </form>
                   ) : null}
                 </div>
@@ -290,6 +317,7 @@ export default async function MemoryPage() {
                   <details className="mt-2 text-xs text-ink-muted">
                     <summary className="cursor-pointer font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
                       Correct this reading
+                      <span className="sr-only"> for “{observation.trace.action}”</span>
                     </summary>
                     <form action={correctObservationAction} className="mt-2 flex flex-wrap items-start gap-2">
                       <input type="hidden" name="observationId" value={observation.id} />
@@ -298,10 +326,16 @@ export default async function MemoryPage() {
                         maxLength={600}
                         required
                         placeholder="What did you actually mean or intend?"
-                        aria-label="Correction"
+                        aria-label={`Correction for "${observation.trace.action}"`}
                         className="field mt-0 min-w-[16rem] flex-1"
                       />
-                      <button type="submit" className="btn btn-ghost btn-sm">Save correction</button>
+                      <button
+                        type="submit"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`Save correction for “${observation.trace.action}”`}
+                      >
+                        Save correction
+                      </button>
                     </form>
                   </details>
                 </li>

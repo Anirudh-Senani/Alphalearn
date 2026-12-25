@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { recordOrientationChoiceAction } from "@/app/sessions/[id]/orientation-actions";
 import type { OrientationView } from "@/lib/server/activity";
@@ -12,6 +12,15 @@ export function OrientationProbe({ view: initialView }: { view: OrientationView 
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const completionHeadingRef = useRef<HTMLHeadingElement>(null);
+  const moveFocusToCompletion = useRef(false);
+
+  useEffect(() => {
+    if (view.completed && moveFocusToCompletion.current) {
+      moveFocusToCompletion.current = false;
+      completionHeadingRef.current?.focus();
+    }
+  }, [view]);
 
   function choose(actionId: string) {
     if (pending) return;
@@ -27,7 +36,10 @@ export function OrientationProbe({ view: initialView }: { view: OrientationView 
         setPendingAction(null);
         return;
       }
-      if (result.view) setView(result.view);
+      if (result.view) {
+        moveFocusToCompletion.current = true;
+        setView(result.view);
+      }
       router.refresh();
       setPendingAction(null);
     });
@@ -35,9 +47,13 @@ export function OrientationProbe({ view: initialView }: { view: OrientationView 
 
   if (view.completed) {
     return (
-      <section className="quiet-panel p-6" aria-live="polite">
+      <section className="quiet-panel p-6">
         <p className="mono-label">Orientation recorded · untimed</p>
-        <h2 className="serif-title mt-1.5 text-2xl">
+        <h2
+          ref={completionHeadingRef}
+          tabIndex={-1}
+          className="serif-title mt-1.5 text-2xl outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        >
           {view.skipped ? "Skipped — the diagnostic is next." : "The first example will follow your focus."}
         </h2>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-muted">
@@ -51,7 +67,11 @@ export function OrientationProbe({ view: initialView }: { view: OrientationView 
           <p className="mt-2 break-all text-[0.6875rem] text-ink-faint">
             Evidence: {view.observationId} · inspect or correct it on the Memory page.
           </p>
-        ) : null}
+        ) : (
+          <p className="mt-2 text-[0.6875rem] text-ink-faint">
+            Fresh-start session: this orientation response is not stored in learner memory.
+          </p>
+        )}
         {!view.skipped ? (
           <details className="mt-3 text-xs text-ink-muted">
             <summary className="cursor-pointer font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
