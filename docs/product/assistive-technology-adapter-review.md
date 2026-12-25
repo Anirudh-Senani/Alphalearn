@@ -15,6 +15,7 @@ switch-control, or other real-AT user session, and no human signoff, is claimed 
 | Orientation probe | `components/session/orientation-probe.tsx`, `app/sessions/[id]/orientation-actions.ts` | `orientation_probe` | Diagnostic entry before the timed diagnostic starts (`app/sessions/[id]/page.tsx`) |
 | Lesson extension | `components/session/lesson-extension.tsx`, `app/sessions/[id]/extension-actions.ts` | `lesson_extension` | Cleared lesson panel (`components/session/lesson-workbench.tsx`) |
 | Opportunity-cost compare/mark slice | `components/prototype/opportunity-cost-prototype.tsx`, `…module.css`, `app/prototype/opportunity-cost/page.tsx` | `opportunity_cost_marker` | Prototype route |
+| Integrated opportunity-cost repair | `components/session/opportunity-cost-repair.tsx`, `components/session/activity-frame.tsx`, `lib/server/opportunity-cost.ts`, `app/sessions/[id]/opportunity-cost-actions.ts` | `opportunity_cost_marker` (lesson/repair) | Ordinary session learn route (`app/sessions/[id]/page.tsx` via `components/session/lesson-workbench.tsx`) |
 | Activity evidence and correction in Memory | `app/memory/page.tsx`, `app/memory/actions.ts` | Host inspection surface | `/memory` "What AlphaLearn noticed" |
 | Orientation / extension integration in learner flows | Session page and lesson workbench wiring | Host flow | Diagnostic entry and cleared-node panel |
 
@@ -33,7 +34,8 @@ not changed by this review beyond the shared activity evidence names they record
   `transition-duration` checks, plus the global reduced-motion rule in `app/globals.css`.
 - Narrow-viewport checks at 375 × 812 px for horizontal overflow, reflow and target size.
 - Automated browser specs: `tests/e2e/accessibility.spec.ts`, orientation focus assertions in
-  `tests/e2e/scope.spec.ts`, and extension focus assertions in `tests/e2e/diagnostic.spec.ts`.
+  `tests/e2e/scope.spec.ts`, extension focus assertions and the integrated opportunity-cost
+  repair keyboard/focus/announcement/equivalence assertions in `tests/e2e/diagnostic.spec.ts`.
 - Adapter-contract assertions for keyboard, focus order, state announcements, text equivalent and
   reduced-motion declarations in `tests/unit/activity-contract.test.ts` and
   `tests/unit/activity-opportunity-cost.test.ts`.
@@ -73,6 +75,12 @@ not changed by this review beyond the shared activity evidence names they record
    replace the panel under focus and detach its controls. The action now returns the view without
    route invalidation, and the dynamic session page reloads persisted extension evidence on the
    next refresh or navigation.
+10. **Integrated repair uses the shared accessible frame and labels fresh-session evidence.**
+    The integrated route adds a labeled Purpose/Action/Consequence/Handoff description list, a
+    polite handoff live region, and a keyboard-operable evidence/source/correction disclosure
+    around the existing accessible board. Fresh-start sessions label activity evidence rows as
+    not stored rather than showing an unlabeled row. The automated pre-review of this changed
+    path found no additional blocking accessibility issue beyond the slice fixes above.
 
 ## 4. Per-surface result of the automated pre-review
 
@@ -81,6 +89,8 @@ not changed by this review beyond the shared activity evidence names they record
 | Orientation probe | Controls are labelled buttons in a named group; completion/skip focus lands on the heading; skip is available before and independent of choices; pending/error regions are exposed; heading hierarchy and text-equivalent disclosure are present; no reduced-motion dependency. | `tests/e2e/scope.spec.ts`, `tests/e2e/diagnostic.spec.ts`, contract tests |
 | Lesson extension | Optional section has an accessible name; textarea is labelled; skip focuses its own paragraph; result focuses its heading; feedback groups are headings with plain-text grounding; no gate-impacting or motion-only cue. | `tests/e2e/diagnostic.spec.ts`, contract tests |
 | Opportunity-cost slice | Single main landmark; full keyboard path through choice, marker placement, arrow movement, case switch, text-equivalent toggle, explanation/why disclosures, and reset; focus is managed on stage/case changes; marker state is in name and `aria-pressed`; status announcements are separate from focus moves; reduced motion removes stage animation; no horizontal overflow at 375 px; reset target ≥ 24 px. | `tests/e2e/accessibility.spec.ts`, `tests/unit/activity-opportunity-cost.test.ts` |
+| Integrated opportunity-cost repair | Reached through the ordinary session learn route; single main landmark; labeled activity frame and stage headings; keyboard-only choice moves focus to the updated stage heading; marker state in name/`aria-pressed`; ArrowRight moves marker and focus; status announcements and live handoff update together; Explanation/Why disclosures expose `aria-expanded`; text-equivalent view exposes the same chosen/left-behind relationship and marker; correction disclosure is keyboard-operable and keeps the first placement on record; Memory inspection link appears for stored evidence; repair target ≥ 24 px; reduced motion removes transitions; no horizontal overflow at 375 px. | `tests/e2e/diagnostic.spec.ts` (integrated repair and assistive-tech journey), `tests/unit/activity-opportunity-cost.test.ts`, `tests/unit/activity-server.test.ts` |
+| Non-target fallback frame | Unrelated lessons keep the existing check/game route and show the compact Purpose/Action/Consequence/Handoff frame without any opportunity-cost metaphor or unavailable-activity claim. | `tests/e2e/diagnostic.spec.ts` (unrelated lesson journey) |
 | Memory activity evidence | Single main landmark; labelled sections and headings; pattern review controls and correction fields have context; correction disclosure and save button include the trace action; explicit preferences are visible as text, not color-only; details are keyboard-operable. | `tests/e2e/accessibility.spec.ts` |
 | Diagnostic / lesson integration | Orientation appears before the diagnostic-start control; after skip or choice, focus rests on the orientation confirmation heading and the diagnostic start remains reachable; extension appears only after a cleared node and before Continue; focus assertions cover skipped and submitted states. | `tests/e2e/scope.spec.ts`, `tests/e2e/diagnostic.spec.ts` |
 
@@ -98,7 +108,8 @@ For every surface in §1, record:
 
 1. **Announcements:** role, name, state, description and live-region updates are spoken clearly
    and not duplicated; orientation completion, extension result/skip, marker movement, case
-   changes and Memory review actions are reported in a sensible order.
+   changes, the integrated repair frame's handoff update, and Memory review actions are reported
+   in a sensible order.
 2. **Focus and order:** focus is always visible and never lost; logical reading/tab order matches
    the visual order; focus returns as described in §3; no keyboard trap.
 3. **Accessible-name/state fidelity:** visible labels match spoken names; pressed/expanded/current
@@ -110,8 +121,8 @@ For every surface in §1, record:
 5. **Motion and zoom:** reduced-motion OS/browser setting removes non-essential motion; at 200%
    and 400% zoom / narrow width, controls remain reachable without two-dimensional scrolling (the
    slice currently checks 375 px reflow only).
-6. **Fresh-start copy:** fresh-start sessions clearly state that orientation/extension responses
-   are not stored in learner memory.
+6. **Fresh-start copy:** fresh-start sessions clearly state that orientation/extension and
+   integrated repair responses are not stored in learner memory.
 
 Signoff record to attach to this document: reviewer, date, AT/browser/OS versions, surfaces
 tested, task script and observations, issues found with severity, fixes and re-test result.

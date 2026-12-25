@@ -29,6 +29,12 @@ import {
   reviewActivityPattern,
 } from "@/lib/server/activity";
 import { loadLessonExtension, submitLessonExtension } from "@/lib/server/extension";
+import {
+  loadOpportunityCostRepair,
+  recordOpportunityCostAction,
+} from "@/lib/server/opportunity-cost";
+import { buildOpportunityCostActivity } from "@/lib/activity/opportunity-cost";
+import { ARTIFACT_FAILURE_COPY } from "@/lib/domain/handoff";
 import { resetLearnerData } from "@/lib/server/memory";
 import { getActivityStore, getLearnerStore, getSessionStore } from "@/lib/server/store";
 
@@ -650,6 +656,438 @@ describe("lesson extension host flow", () => {
     expect(submitted.observationId).toBeNull();
     expect(existsSync(getActivityStore().observationsPath)).toBe(false);
     expect(await getActivityStore().readObservations()).toEqual([]);
+  });
+});
+
+describe("opportunity-cost integrated repair host flow", () => {
+  const opportunityScope: Scope = {
+    version: 1,
+    goal: "be able to explain the opportunity cost of a choice",
+    strands: [
+      {
+        id: "strand_1",
+        label: "Chosen use and forgone value",
+        description: "Opportunity cost is the value of the next-best alternative given up.",
+      },
+    ],
+    prerequisites: [],
+    verdict: "accepted",
+    diagnosticBudgetSeconds: 900,
+  };
+
+  const opportunityNode: PathNode = {
+    id: "nod_1",
+    conceptId: "cpt_strand_1",
+    label: "Chosen use and forgone value",
+    kind: "critical",
+    status: "current",
+    targetTier: 3,
+    reason: "A diagnostic miss left this distinction open.",
+    activityTypes: ["mcq"],
+    requires: [],
+  };
+
+  const opportunityLesson: LessonPackage = {
+    version: 1,
+    nodeId: "nod_1",
+    reading: {
+      title: "Chosen use and value left behind",
+      paragraphs: [
+        "Opportunity cost is the value of the best alternative you give up when you choose.",
+        "Keeping both uses visible shows the chosen use and the option left behind.",
+      ],
+      keyPoints: [
+        "Opportunity cost points to the best option given up.",
+        "The chosen option is not itself the opportunity cost.",
+      ],
+      equations: [],
+      keyTerms: [
+        { term: "opportunity cost", meaning: "The value of the next-best alternative forgone." },
+      ],
+    },
+    checks: [
+      {
+        item: { ...item, conceptIds: ["cpt_strand_1"], prompt: "Which option is the opportunity cost?" },
+        explanation: "Opportunity cost points to the best alternative left behind.",
+      },
+    ],
+    repair: "Point the marker at the option left behind, not the option chosen.",
+    createdAt: now,
+    model: "mock",
+  };
+
+  async function opportunitySession(mode: "carry" | "fresh" = "carry") {
+    const store = getSessionStore();
+    const session = await store.createSession({
+      title: "Opportunity cost",
+      topic: "choosing how to spend one free hour",
+      memoryPolicy:
+        mode === "carry"
+          ? { mode: "carry", persistSession: true }
+          : { mode: "fresh", persistSession: false },
+    });
+    await store.setPhase(session.id, "learn");
+    await store.appendEvent(session.id, "scope.accepted", { scope: opportunityScope });
+    const pathData: LearningPath = {
+      version: 1,
+      sessionId: session.id,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+      nodes: [{ ...opportunityNode }],
+    };
+    await store.appendEvent(session.id, "path.updated", {
+      path: pathData,
+      reason: "Test opportunity-cost node.",
+    });
+    await store.appendEvent(session.id, "lesson.package", {
+      nodeId: opportunityNode.id,
+      lesson: { ...opportunityLesson, nodeId: opportunityNode.id },
+    });
+    return session;
+  }
+
+  it("loads from the ordinary lesson, records evidence and preserves the first response without touching gates", async () => {
+    const session = await opportunitySession();
+    const store = getSessionStore();
+    const eventsBefore = await store.readEvents(session.id);
+
+    const initial = await loadOpportunityCostRepair(session.id, opportunityNode.id);
+    expect(initial).toMatchObject({
+      status: "available",
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      adapterId: "opportunity_cost_marker",
+      role: "repair",
+      pattern: "compare_mark_match",
+      fresh: false,
+      attention: { kind: "continue" },
+      evidence: [],
+      latestObservationId: null,
+      target: {
+        conceptId: "cpt_strand_1",
+        conceptLabel: "Chosen use and forgone value",
+        context: "lesson",
+        acceptedPhase: "learn",
+        gate: "lesson_clear",
+      },
+    });
+    if (initial?.status !== "available") throw new Error("Expected available repair view.");
+    expect(initial.target.topic).toContain("choosing how to spend one free hour");
+    expect(initial.target.relationship).toContain("best option left behind");
+    expect(initial.handoff).toMatchObject({ branchId: "choose_use", kind: "continue" });
+    expect(initial.provenance.sourceRefs).toEqual(
+      expect.arrayContaining([{ kind: "concept", id: "cpt_strand_1" }]),
+    );
+
+    const chosen = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "choose_use", choice: "task" },
+    });
+    expect(chosen).toMatchObject({
+      status: "ok",
+      state: { stage: "compare", choice: "task", marker: null },
+      handoff: { branchId: "choose_use", kind: "continue" },
+      fresh: false,
+      attention: { kind: "continue" },
+    });
+    if (chosen.status !== "ok") throw new Error("Expected choose action to succeed.");
+    expect(chosen.observationId).toMatch(/^eva_/);
+    expect(chosen.observation?.actionKey).toBe("choose_use:task");
+    expect(chosen.observation?.consequence).toContain("Both uses stay visible");
+
+    const placed = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "place_marker", marker: "chosen" },
+    });
+    if (placed.status !== "ok") throw new Error("Expected placement to succeed.");
+    expect(placed.state).toMatchObject({ marker: "chosen", consequenceMarker: "alternative" });
+    expect(placed.handoff).toMatchObject({
+      branchId: "placed_chosen",
+      kind: "repair",
+      changesRequiredGate: false,
+    });
+    expect(placed.observation).toMatchObject({
+      actionKey: "place_marker:chosen",
+      firstResponse: "Marker on CHOSEN: Finish the paid design task",
+      outcome: "incorrect",
+    });
+    expect(placed.evidence.at(-1)?.firstResponse).toContain("Marker on CHOSEN");
+
+    const correcting = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "change_first_answer" },
+    });
+    if (correcting.status !== "ok") throw new Error("Expected correction action to succeed.");
+    expect(correcting.state.correctionMode).toBe(true);
+    expect(correcting.handoff).toMatchObject({ branchId: "corrected_marker", kind: "repair" });
+    expect(correcting.observation?.firstResponse).toBe(
+      "Marker on CHOSEN: Finish the paid design task",
+    );
+
+    const moved = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "place_marker", marker: "alternative" },
+    });
+    if (moved.status !== "ok") throw new Error("Expected correction placement to succeed.");
+    expect(moved.state).toMatchObject({
+      marker: "alternative",
+      firstMarker: "chosen",
+      firstAnswerByCase: { initial: "chosen" },
+      consequenceMarker: null,
+    });
+    expect(moved.handoff).toMatchObject({
+      branchId: "placed_alternative",
+      kind: "transfer",
+      changesRequiredGate: false,
+    });
+    expect(moved.observation).toMatchObject({
+      actionKey: "place_marker:alternative",
+      firstResponse: "Marker on CHOSEN: Finish the paid design task",
+      correctedFrom: "chosen",
+      outcome: "correct",
+    });
+    expect(moved.evidence).toHaveLength(4);
+
+    const resumed = await loadOpportunityCostRepair(session.id, opportunityNode.id);
+    if (resumed?.status !== "available") throw new Error("Expected resumed repair view.");
+    expect(resumed.fresh).toBe(false);
+    expect(resumed.latestObservationId).toBe(moved.observationId);
+    expect(resumed.evidence).toHaveLength(4);
+    expect(resumed.evidence[0]).toMatchObject({
+      actionKey: "choose_use:task",
+      channels: [
+        expect.objectContaining({
+          channel: "concept_trace",
+          interpretation: "open",
+        }),
+      ],
+    });
+    expect(resumed.evidence[1]).toMatchObject({
+      actionKey: "place_marker:chosen",
+      channels: expect.arrayContaining([
+        expect.objectContaining({
+          channel: "concept_trace",
+          interpretation: "needs_condition",
+        }),
+        expect.objectContaining({
+          channel: "inferred_intent",
+          interpretation: "tentative",
+        }),
+      ]),
+    });
+    expect(resumed.initialState).toMatchObject({
+      stage: "compare",
+      choice: "task",
+      marker: "alternative",
+      firstMarker: "chosen",
+      firstAnswerByCase: { initial: "chosen" },
+      responses: [
+        { marker: "chosen", firstForCase: true },
+        { marker: "alternative", firstForCase: false, correctedFrom: "chosen" },
+      ],
+    });
+    expect(resumed.handoff).toMatchObject({
+      branchId: "placed_alternative",
+      kind: "transfer",
+      changesRequiredGate: false,
+    });
+    expect(resumed.attention).toEqual({ kind: "continue", reason: expect.any(String) });
+
+    // Host gates/progression are untouched: no session events were appended.
+    expect(await store.readEvents(session.id)).toEqual(eventsBefore);
+  });
+
+  it("stays out of fresh learner memory and accepts ephemeral prior actions for fresh sessions", async () => {
+    const session = await opportunitySession("fresh");
+    const initial = await loadOpportunityCostRepair(session.id, opportunityNode.id);
+    expect(initial).toMatchObject({ status: "available", fresh: true, evidence: [] });
+    if (initial?.status !== "available") throw new Error("Expected fresh repair view.");
+    expect(initial.initialState.stage).toBe("choose");
+    expect(initial.latestObservationId).toBeNull();
+
+    const first = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "choose_use", choice: "task" },
+    });
+    if (first.status !== "ok") throw new Error("Expected fresh choose action to succeed.");
+    expect(first).toMatchObject({
+      fresh: true,
+      observationId: null,
+      handoff: { branchId: "choose_use", kind: "continue" },
+    });
+    expect(first.observation?.id).toMatch(/^eva_/);
+
+    // Actions with no available state are deterministic no-ops and record nothing.
+    const earlyChange = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "change_first_answer" },
+      priorActions: [{ type: "choose_use", choice: "task" }],
+    });
+    expect(earlyChange).toMatchObject({
+      status: "ok",
+      observation: null,
+      observationId: null,
+      fresh: true,
+      state: { marker: null, correctionMode: false },
+    });
+    const earlyCase = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "next_case", caseId: "parallel" },
+      priorActions: [{ type: "choose_use", choice: "task" }],
+    });
+    expect(earlyCase).toMatchObject({
+      status: "ok",
+      observation: null,
+      observationId: null,
+      fresh: true,
+      state: { caseId: "initial", marker: null },
+    });
+
+    const second = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "place_marker", marker: "alternative" },
+      priorActions: [{ type: "choose_use", choice: "task" }],
+    });
+    if (second.status !== "ok") throw new Error("Expected fresh placement to succeed.");
+    expect(second).toMatchObject({
+      fresh: true,
+      observationId: null,
+      handoff: { branchId: "placed_alternative", kind: "transfer" },
+      state: { marker: "alternative", firstMarker: "alternative" },
+    });
+    expect(second.observation?.firstResponse).toContain("LEFT BEHIND: Meet Maya");
+    expect(existsSync(getActivityStore().observationsPath)).toBe(false);
+    expect(await getActivityStore().readObservations()).toEqual([]);
+    // A fresh correction replays prior ephemeral actions and preserves the first placement.
+    const freshCorrecting = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "change_first_answer" },
+      priorActions: [
+        { type: "choose_use", choice: "task" },
+        { type: "place_marker", marker: "alternative" },
+      ],
+    });
+    expect(freshCorrecting).toMatchObject({
+      status: "ok",
+      fresh: true,
+      observationId: null,
+      state: { correctionMode: true, marker: "alternative" },
+    });
+    const freshCorrected = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "place_marker", marker: "chosen" },
+      priorActions: [
+        { type: "choose_use", choice: "task" },
+        { type: "place_marker", marker: "alternative" },
+        { type: "change_first_answer" },
+      ],
+    });
+    if (freshCorrected.status !== "ok") throw new Error("Expected fresh correction to succeed.");
+    expect(freshCorrected.observation?.firstResponse).toContain("LEFT BEHIND: Meet Maya");
+    expect(freshCorrected.observation?.correctedFrom).toBe("alternative");
+    expect(existsSync(getActivityStore().observationsPath)).toBe(false);
+
+    expect(await loadOpportunityCostRepair(session.id, opportunityNode.id)).toMatchObject({
+      fresh: true,
+      evidence: [],
+      initialState: { marker: null, stage: "choose" },
+    });
+  });
+
+  it("leaves unrelated lessons on their existing route and never writes activity evidence for them", async () => {
+    const session = await createSession();
+    const store = getSessionStore();
+    await store.setPhase(session.id, "learn");
+    await store.appendEvent(session.id, "scope.accepted", { scope });
+    await store.appendEvent(session.id, "path.updated", {
+      path: pathFor(session.id),
+      reason: "Momentum path.",
+    });
+    await store.appendEvent(session.id, "lesson.package", { nodeId: node.id, lesson });
+
+    expect(await loadOpportunityCostRepair(session.id, node.id)).toBeNull();
+    const rejected = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: node.id,
+      action: { type: "choose_use", choice: "task" },
+    });
+    expect(rejected).toEqual({
+      status: "error",
+      message:
+        "This lesson does not use the opportunity-cost activity. Lesson checks are unchanged.",
+    });
+    expect(existsSync(getActivityStore().observationsPath)).toBe(false);
+  });
+
+  it("reports the exact failure copy and logs verification failures without changing the lesson gate", async () => {
+    const session = await opportunitySession();
+    const eventsBefore = await getSessionStore().readEvents(session.id);
+
+    const thrown = await loadOpportunityCostRepair(session.id, opportunityNode.id, {
+      buildEnvelope: () => {
+        throw new Error("Envelope builder unavailable.");
+      },
+    });
+    expect(thrown).toEqual({
+      status: "failed",
+      activityId: "act_opportunity_cost_slice",
+      copy: ARTIFACT_FAILURE_COPY,
+    });
+
+    const invalid = await recordOpportunityCostAction({
+      sessionId: session.id,
+      nodeId: opportunityNode.id,
+      action: { type: "choose_use", choice: "task" },
+      options: {
+        buildEnvelope: ((entry) => {
+          const built = buildOpportunityCostActivity(entry);
+          return { ...built, branches: [] } as unknown as ReturnType<
+            typeof buildOpportunityCostActivity
+          >;
+        }) as typeof buildOpportunityCostActivity,
+      },
+    });
+    expect(invalid).toEqual({
+      status: "error",
+      message: ARTIFACT_FAILURE_COPY,
+      failure: true,
+    });
+
+    const failureLines = (await readFile(getActivityStore().failuresPath, "utf8"))
+      .trim()
+      .split("\n")
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            sessionId: string;
+            activityId: string;
+            failures: string[];
+          },
+      );
+    expect(failureLines).toHaveLength(2);
+    expect(failureLines[0]).toMatchObject({
+      sessionId: session.id,
+      activityId: "act_opportunity_cost_slice",
+    });
+    expect(failureLines[0]?.failures[0]).toContain("Envelope builder unavailable");
+    expect(failureLines[1]).toMatchObject({
+      sessionId: session.id,
+      activityId: "act_opportunity_cost_slice",
+    });
+    expect(failureLines[1]?.failures.length).toBeGreaterThan(0);
+    expect(await getSessionStore().readEvents(session.id)).toEqual(eventsBefore);
+    expect(existsSync(getActivityStore().observationsPath)).toBe(false);
   });
 });
 

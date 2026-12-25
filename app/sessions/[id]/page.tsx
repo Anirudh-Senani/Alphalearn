@@ -47,6 +47,7 @@ import { loadContextGame } from "@/lib/server/artifact";
 import { readGameGate } from "@/lib/lesson/game";
 import { loadOrientation } from "@/lib/server/activity";
 import { loadLessonExtension } from "@/lib/server/extension";
+import { loadOpportunityCostRepair } from "@/lib/server/opportunity-cost";
 import { loadMemory } from "@/lib/server/memory";
 import { loadPath } from "@/lib/server/path";
 import { buildRefreshView } from "@/lib/server/refresh";
@@ -183,6 +184,10 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ? await loadLessonExtension(session.id, learnLoaded.node.id).catch(() => null)
       : null;
   const lessonView = learnLoaded?.lesson ? toLessonView(learnLoaded.lesson) : null;
+  const lessonRepair =
+    session.phase === "learn" && learnLoaded?.node && learnLoaded.lesson
+      ? await loadOpportunityCostRepair(session.id, learnLoaded.node.id).catch(() => null)
+      : null;
   const lessonPosition = learnLoaded?.path && learnLoaded.node
     ? learnLoaded.path.nodes.findIndex((node) => node.id === learnLoaded.node!.id) + 1
     : 0;
@@ -438,6 +443,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               requiredTotal={learnLoaded.requiredTotal}
               cleared={learnLoaded.requiredCleared}
               extension={learnExtension}
+              repair={lessonRepair}
             />
           ) : learnLoaded.node ? (
             <LessonStart

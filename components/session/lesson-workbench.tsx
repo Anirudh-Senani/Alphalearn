@@ -15,9 +15,12 @@ import {
 import type { AttemptAnswer, PathNode } from "@/lib/domain/schemas";
 import { ARTIFACT_FAILURE_COPY } from "@/lib/domain/handoff";
 import type { LessonCheckView, LessonView } from "@/lib/lesson/view";
+import { ActivityFrame } from "@/components/session/activity-frame";
 import { MasteryLadder } from "@/components/session/mastery-ladder";
 import { GamePanel } from "@/components/session/game-panel";
 import { LessonExtension } from "@/components/session/lesson-extension";
+import { OpportunityCostRepair } from "@/components/session/opportunity-cost-repair";
+import type { OpportunityCostLoad } from "@/lib/activity/opportunity-cost-view";
 import type { GamePanelView } from "@/lib/artifact/game-view";
 import type { ExtensionView } from "@/lib/server/extension";
 
@@ -62,6 +65,7 @@ export function LessonWorkbench({
   cleared: clearedNodes,
   questLabel,
   extension,
+  repair,
 }: {
   sessionId: string;
   node: PathNode;
@@ -76,6 +80,8 @@ export function LessonWorkbench({
   cleared: number;
   questLabel?: string;
   extension?: ExtensionView | null;
+  /** Host-loaded opportunity-cost repair slice, only when the accepted lesson supports it. */
+  repair?: OpportunityCostLoad | null;
 }) {
   const router = useRouter();
   const [check, setCheck] = useState<LessonCheckView | null>(lesson.check);
@@ -229,6 +235,23 @@ export function LessonWorkbench({
         {reading}
       </section>
 
+      {repair?.status === "available" ? (
+        <OpportunityCostRepair view={repair} sessionId={sessionId} nodeId={node.id} />
+      ) : repair?.status === "failed" ? (
+        <section
+          className="quiet-panel p-6"
+          aria-label="Lesson activity unavailable"
+          data-activity-failure
+        >
+          <p className="mono-label">Lesson activity</p>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">{repair.copy}</p>
+          <p className="mt-2 max-w-2xl text-xs leading-relaxed text-ink-faint">
+            Your lesson reading, checks, decision game and node gate are unchanged. Continue with
+            the regular lesson steps below.
+          </p>
+        </section>
+      ) : null}
+
       {game ? (
         <GamePanel
           sessionId={sessionId}
@@ -349,6 +372,19 @@ export function LessonWorkbench({
             </div>
           ) : null}
         </div>
+
+        {repair?.status !== "available" ? (
+          <div className="mt-4">
+            <LessonStepFrame
+              node={node}
+              lesson={lesson}
+              cleared={cleared}
+              checksSolved={checksSolved}
+              exhausted={exhausted}
+              check={check}
+            />
+          </div>
+        ) : null}
 
         {cleared ? (
           <div className="mt-4">
@@ -534,6 +570,55 @@ export function LessonWorkbench({
         )}
       </section>
     </div>
+  );
+}
+
+function LessonStepFrame({
+  node,
+  lesson,
+  cleared,
+  checksSolved,
+  exhausted,
+  check,
+}: {
+  node: PathNode;
+  lesson: LessonView;
+  cleared: boolean;
+  checksSolved: boolean;
+  exhausted: boolean;
+  check: LessonCheckView | null;
+}) {
+  const purpose = `Practice ${node.label} so the reading's idea can be applied beyond this step.`;
+  const action = cleared
+    ? "Continue to the next path step, or add an optional connection."
+    : check
+      ? "Answer the active check on this node."
+      : exhausted
+        ? "Build a fresh set of checks for the same idea in new cases."
+        : "Reload to pick up the current lesson step.";
+  const consequence = cleared
+    ? "The node is cleared and the evidence is saved; the next path step is open."
+    : checksSolved
+      ? "Every check is right. The node still waits for the decision-game goal to be met or settled."
+      : "A correct check records evidence toward clearing; a miss leaves this node open so repair or a fresh set can target it.";
+  const handoff = cleared
+    ? "continue · Next path step — lesson evidence is complete and no gate changed."
+    : checksSolved
+      ? "continue · Settle the decision game — the node clears once its goal is met, failed, or decided by checks."
+      : exhausted
+        ? "repair · Fresh checks — the same idea is tested in new cases while the node stays open."
+        : check
+          ? "continue · Next check — stay on this node until every check holds and the game goal is met."
+          : "pause · Reload the step — no check is active right now.";
+  return (
+    <ActivityFrame
+      variant="fallback"
+      purpose={purpose}
+      action={action}
+      consequence={consequence}
+      handoff={handoff}
+      note="Purpose · Action · Consequence · Handoff"
+    />
   );
 }
 

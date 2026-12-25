@@ -139,6 +139,129 @@ const lessonProposal = {
   repair: "Separate the state (velocity) from the settings (beta, learning rate).",
 };
 
+const opportunityScopeProposal = {
+  verdict: "accepted",
+  goal: "be able to explain the opportunity cost of a choice",
+  strands: [
+    {
+      id: "strand_1",
+      label: "Chosen use and forgone value",
+      description: "Opportunity cost is the value of the next-best alternative given up.",
+    },
+    {
+      id: "strand_2",
+      label: "Everyday trade-offs",
+      description: "Apply opportunity cost to one familiar choice.",
+    },
+  ],
+  prerequisites: [],
+  depth: "Explain with one familiar trade-off.",
+};
+
+const opportunityBlueprintProposal = {
+  items: Array.from({ length: 8 }, (_, index) => ({
+    strandId: "strand_1",
+    capability: "interpret",
+    tier: (index % 4) + 1,
+    type: "mcq",
+    prompt: `Opportunity cost check ${index + 1}: pick the statement that holds.`,
+    options: [
+      option("The best alternative you gave up", ""),
+      option(`The option you chose (${index + 1})`, "Confuses the chosen option with opportunity cost."),
+      option("No cost once the choice is made", "Ignores the forgone alternative."),
+    ],
+    correctIndex: 0,
+    rubric: [],
+    expectedSeconds: 45,
+  })),
+};
+
+const opportunityPathProposal = {
+  nodes: [
+    {
+      strandId: "strand_1",
+      kind: "critical",
+      targetTier: 3,
+      reason: "The diagnostic miss left the chosen/forgone distinction open.",
+      requiresStrandIds: [],
+      activityTypes: ["mcq"],
+    },
+  ],
+};
+
+const opportunityLessonProposal = {
+  reading: {
+    title: "Chosen use and value left behind",
+    paragraphs: [
+      "Opportunity cost is the value of the best alternative you give up when you choose.",
+      "Both uses stay visible so the `opportunity cost` and the `forgone alternative` can be marked.",
+    ],
+    keyPoints: [
+      "Opportunity cost points to the best option given up.",
+      "The chosen option is not itself the opportunity cost.",
+    ],
+    equations: [
+      {
+        title: "Opportunity cost relation",
+        expression: "opportunity cost = value(best alternative given up)",
+        latex: "\\text{opportunity cost} = v(\\text{best alternative})",
+        steps: [
+          {
+            expression: "best = best alternative given up",
+            latex: "\\text{best} = \\text{best alternative}",
+            note: "Name the best option left behind.",
+          },
+          {
+            expression: "opportunity cost = value(best)",
+            latex: "\\text{opportunity cost} = v(\\text{best})",
+            note: "Mark the value of that option, not the chosen one.",
+          },
+        ],
+        variables: [
+          { symbol: "v", meaning: "value of the option left behind" },
+        ],
+      },
+    ],
+    keyTerms: [
+      {
+        term: "opportunity cost",
+        meaning: "The value of the next-best alternative forgone.",
+      },
+      {
+        term: "forgone alternative",
+        meaning: "The best option you gave up when choosing.",
+      },
+    ],
+  },
+  checks: [
+    {
+      type: "mcq",
+      capability: "interpret",
+      prompt: "Which option is the opportunity cost of a choice?",
+      options: [
+        { label: "The best alternative you gave up" },
+        { label: "The option you chose", misconception: "Confuses chosen value with cost." },
+        { label: "A random option", misconception: "Ignores the comparison." },
+      ],
+      correctIndex: 0,
+      explanation: "Opportunity cost points to the best alternative left behind, not the chosen one.",
+    },
+    {
+      type: "mcq",
+      capability: "transfer",
+      prompt: "In a new case, which marker position shows opportunity cost?",
+      options: [
+        { label: "On the best option left behind" },
+        { label: "On the option chosen", misconception: "Marks the chosen use as the cost." },
+        { label: "On neither option", misconception: "Misses the trade-off." },
+      ],
+      correctIndex: 0,
+      explanation: "The cost marker stays on the best alternative given up.",
+    },
+  ],
+  repair: "Point the marker at the option left behind, not the option chosen.",
+};
+
 const artifactBrief = {
   concept: "Momentum and the carried velocity",
   objective: "See how the coefficient changes what one step carries forward.",
@@ -558,31 +681,36 @@ test.beforeAll(async () => {
     req.on("end", () => {
       const body = Buffer.concat(chunks).toString("utf8");
       let content: string;
+      const opportunity = body.includes("opportunity cost");
       if (body.includes("You author the items")) {
-        content = JSON.stringify(blueprintProposal);
+        content = JSON.stringify(opportunity ? opportunityBlueprintProposal : blueprintProposal);
       } else if (body.includes("You design the smallest goal-conditioned learning path")) {
-        content = JSON.stringify({
-          nodes: [
-            {
-              strandId: "strand_1",
-              kind: "critical",
-              targetTier: 3,
-              reason: "Two independent misses on the update rule left a gap the goal depends on.",
-              requiresStrandIds: [],
-              activityTypes: ["mcq", "written"],
-            },
-            {
-              strandId: "strand_3",
-              kind: "verify",
-              targetTier: 3,
-              reason: "The beta evidence is thin, so one probe settles it.",
-              requiresStrandIds: ["strand_1"],
-              activityTypes: ["numeric"],
-            },
-          ],
-        });
+        content = JSON.stringify(
+          opportunity
+            ? opportunityPathProposal
+            : {
+                nodes: [
+                  {
+                    strandId: "strand_1",
+                    kind: "critical",
+                    targetTier: 3,
+                    reason: "Two independent misses on the update rule left a gap the goal depends on.",
+                    requiresStrandIds: [],
+                    activityTypes: ["mcq", "written"],
+                  },
+                  {
+                    strandId: "strand_3",
+                    kind: "verify",
+                    targetTier: 3,
+                    reason: "The beta evidence is thin, so one probe settles it.",
+                    requiresStrandIds: ["strand_1"],
+                    activityTypes: ["numeric"],
+                  },
+                ],
+              },
+        );
       } else if (body.includes("You write one short lesson step")) {
-        content = JSON.stringify(lessonProposal);
+        content = JSON.stringify(opportunity ? opportunityLessonProposal : lessonProposal);
       } else if (body.includes("You author an unseen, timed final review")) {
         content = JSON.stringify(finalProposal);
       } else if (body.includes("You write an untimed warm-up pop quiz")) {
@@ -606,7 +734,7 @@ test.beforeAll(async () => {
           rationale: "The velocity term is named and damping is mostly explained.",
         });
       } else {
-        content = JSON.stringify(scopeProposal);
+        content = JSON.stringify(opportunity ? opportunityScopeProposal : scopeProposal);
       }
 
       res.writeHead(200, { "content-type": "application/json" });
@@ -863,8 +991,339 @@ async function reachLesson(page: Page, model?: string) {
 
   await expect(page.getByText("Why it helps", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start this lesson" }).click();
-  await expect(page.getByText("Velocity carries across steps")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Velocity carries across steps" }),
+  ).toBeVisible();
 }
+
+async function reachOpportunityLesson(page: Page) {
+  await configureProvider(page);
+  await open(page, "/");
+  await page.getByLabel("Topic").fill("opportunity cost of one free hour");
+  await page.getByRole("button", { name: "Begin scope" }).click();
+  await expect(page).toHaveURL(/\/sessions\/ses_/);
+
+  await page.getByRole("button", { name: "Propose scope" }).click();
+  await expect(page.getByText("Chosen use and forgone value")).toBeVisible();
+  await page.getByRole("radio", { name: "15 minutes" }).check();
+  await page.getByRole("button", { name: "Accept scope & start diagnostic" }).click();
+  await page.getByRole("button", { name: "Not sure yet — go to the diagnostic" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Let's see what's already there", level: 2 }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Start the diagnostic" }).click();
+  await expect(
+    page.getByText("Opportunity cost check 1: pick the statement that holds."),
+  ).toBeVisible();
+  await page.getByRole("radio").nth(1).check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+  await expect(
+    page.getByText(/Opportunity cost check [2-8]: pick the statement that holds\./),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Finish now" }).click();
+  await expect(page.getByRole("heading", { name: "That's the diagnostic done" })).toBeVisible();
+  await playGame(page, { blind: true });
+  await page.getByRole("button", { name: "Build the profile" }).click();
+  await expect(page.getByRole("button", { name: "Build the route" })).toBeVisible();
+  await page.getByRole("button", { name: "Build the route" }).click();
+  await expect(page.getByText("Revision 1")).toBeVisible();
+  await page.getByRole("button", { name: "Start learning" }).click();
+  await expect(page.getByText("Chosen use and forgone value", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Start this lesson" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Chosen use and value left behind" }),
+  ).toBeVisible();
+}
+
+test("integrates opportunity-cost repair into the ordinary lesson route with visible consequence, correction and resume", async ({
+  page,
+}) => {
+  await reachOpportunityLesson(page);
+
+  const repair = page.locator('section[aria-label="Opportunity-cost repair activity"]');
+  await expect(repair).toBeVisible();
+  await expect(page.getByRole("main")).toHaveCount(1);
+  const frame = repair.locator('[data-activity-frame][data-variant="opportunity"]');
+  await expect(frame).toContainText("Purpose");
+  await expect(frame).toContainText("Action");
+  await expect(frame).toContainText("Consequence");
+  await expect(frame).toContainText("Handoff");
+  await expect(frame).toContainText("continue");
+  await expect(repair).toContainText("Chosen use and forgone value");
+
+  const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
+  const eventsPath = path.join(
+    process.cwd(),
+    ".tmp-e2e",
+    "sessions",
+    sessionId,
+    "events.jsonl",
+  );
+  const eventsBefore = await readFile(eventsPath, "utf8");
+
+  // Keyboard-only entry into the repair board.
+  const choice = repair.getByRole("button", { name: /Finish a paid design task/ });
+  await choice.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    repair.getByRole("heading", {
+      name: "Move the “opportunity cost” marker to the value you gave up.",
+    }),
+  ).toBeFocused();
+  await expect(frame).toContainText("Place the marker on the value you gave up");
+  await expect(repair.locator("details")).toContainText("Chose the paid design task");
+
+  // First placement is preserved while the board shows the consequence.
+  const chosen = repair.locator('button[data-destination="chosen"]');
+  await chosen.focus();
+  await page.keyboard.press("Space");
+  await expect(chosen).toHaveAttribute("aria-pressed", "true");
+  await expect(repair.locator("details")).toContainText("Placed the marker on the chosen option");
+  await expect(repair).toContainText("Opportunity cost points to the best option you gave up.");
+  const alternative = repair.locator('button[data-destination="alternative"]');
+  await expect(alternative).toHaveAttribute("data-consequence", "true");
+  await expect(frame).toContainText("Repair the marker on the same board");
+  await expect(frame).toContainText("repair");
+
+  // Inspection distinguishes the observation from a tentative next-move reading.
+  await repair.getByText("Inspect evidence, source and correction").click();
+  await expect(repair).toContainText("First response preserved");
+  await expect(repair).toContainText("Marker on CHOSEN: Finish the paid design task");
+  await expect(repair).toContainText("Observation:");
+  await expect(repair).toContainText("Tentative reading:");
+  await expect(repair).toContainText("Grounded in");
+  await expect(repair).toContainText("cpt_strand_1");
+
+  // Correction visibly moves the marker, keeps the first answer and changes the handoff.
+  await repair.getByRole("button", { name: "Change my first answer" }).click();
+  await expect(frame).toContainText("Move the marker to the option left behind");
+  await expect(repair.locator("details")).toContainText("Asked to change the first answer");
+  await alternative.focus();
+  await page.keyboard.press("Space");
+  await expect(alternative).toHaveAttribute("aria-pressed", "true");
+  await expect(repair.locator("details")).toContainText(
+    "Placed the marker on the option left behind",
+  );
+  await expect(chosen).toHaveAttribute("aria-pressed", "false");
+  await expect(repair).toContainText("You moved the marker to the option left behind.");
+  await expect(frame).toContainText("transfer");
+  await expect(frame).toContainText("Try a parallel case or transfer context");
+  await expect(repair).toContainText("Marker on CHOSEN: Finish the paid design task");
+
+  // Activity evidence is host-persisted without appending session/gate events.
+  expect(await readFile(eventsPath, "utf8")).toBe(eventsBefore);
+  const observationsRaw = await readFile(
+    path.join(process.cwd(), ".tmp-e2e", "learner", "activity", "observations.jsonl"),
+    "utf8",
+  );
+  const observations = observationsRaw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as {
+      sessionId: string;
+      adapterId: string;
+      context: string;
+      trace: { action: string; outcome: string; consequence: string };
+      firstResponse?: string;
+      correctedFrom?: string;
+    })
+    .filter(
+      (entry) =>
+        entry.sessionId === sessionId && entry.adapterId === "opportunity_cost_marker",
+    );
+  expect(observations.map((entry) => entry.trace.action)).toEqual([
+    "choose_use:task",
+    "place_marker:chosen",
+    "change_first_answer",
+    "place_marker:alternative",
+  ]);
+  expect(observations.every((entry) => entry.adapterId === "opportunity_cost_marker")).toBe(true);
+  expect(observations.every((entry) => entry.context === "lesson")).toBe(true);
+  expect(observations[1]).toMatchObject({
+    firstResponse: "Marker on CHOSEN: Finish the paid design task",
+    trace: { outcome: "incorrect" },
+  });
+  expect(observations[3]).toMatchObject({
+    firstResponse: "Marker on CHOSEN: Finish the paid design task",
+    correctedFrom: "chosen",
+    trace: { outcome: "correct" },
+  });
+
+  // Resume replays the saved evidence onto the same board.
+  await page.reload();
+  const resumed = page.locator('section[aria-label="Opportunity-cost repair activity"]');
+  await expect(resumed).toBeVisible();
+  await expect(resumed.locator('button[data-destination="alternative"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const resumedFrame = resumed.locator('[data-activity-frame][data-variant="opportunity"]');
+  await expect(resumedFrame).toContainText("Try a parallel case or transfer context");
+  await resumed.getByText("Inspect evidence, source and correction").click();
+  await expect(resumed).toContainText("Marker on CHOSEN: Finish the paid design task");
+  await expect(
+    resumed.getByRole("link", { name: "Inspect or correct this evidence in Memory" }),
+  ).toBeVisible();
+
+  // Reduced motion and narrow reflow keep the changed path equivalent.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(resumed.locator('[class*="stage"]').first()).toHaveCSS("animation-name", "none");
+  await page.setViewportSize({ width: 375, height: 812 });
+  const horizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(horizontalOverflow).toBe(false);
+});
+
+test("integrated opportunity-cost repair keeps keyboard focus, announcements and equivalents for assistive tech", async ({
+  page,
+}) => {
+  await reachOpportunityLesson(page);
+
+  await expect(page.getByRole("main")).toHaveCount(1);
+  const repair = page.locator('section[aria-label="Opportunity-cost repair activity"]');
+  await expect(repair).toBeVisible();
+  await expect(repair.getByRole("heading", { level: 3 })).toContainText(
+    "Opportunity cost: chosen use or value left behind?",
+  );
+  await expect(
+    repair.locator('dl[aria-label="Activity purpose, action, consequence and handoff"]'),
+  ).toBeVisible();
+  await expect(repair.locator('[aria-live="polite"][data-handoff-kind]')).toContainText(
+    "continue",
+  );
+  await expect(
+    repair.getByRole("img", {
+      name: "One hour can be used for either the paid design task or meeting Maya, not both.",
+    }),
+  ).toBeVisible();
+
+  // The frame exposes purpose, action, consequence and the changing handoff.
+  const frame = repair.locator('[data-activity-frame][data-variant="opportunity"]');
+  await expect(frame).toContainText("Purpose");
+  await expect(frame).toContainText("Action");
+  await expect(frame).toContainText("Consequence");
+  await expect(frame).toContainText("Handoff");
+
+  // Keyboard-only choice moves focus to the updated stage heading.
+  const choices = repair.getByRole("group", { name: "Choose one use for the hour" });
+  await choices.getByRole("button", { name: /Finish a paid design task/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    repair.getByRole("heading", {
+      level: 4,
+      name: "Move the “opportunity cost” marker to the value you gave up.",
+    }),
+  ).toBeFocused();
+  await expect(repair.locator("details")).toContainText("Chose the paid design task");
+
+  const chosen = repair.locator('button[data-destination="chosen"]');
+  const alternative = repair.locator('button[data-destination="alternative"]');
+  await chosen.focus();
+  await expect(chosen).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Space");
+  await expect(chosen).toHaveAttribute("aria-pressed", "true");
+  await expect(chosen).toHaveAttribute("aria-label", /Opportunity-cost marker is here/);
+  await expect(repair.getByRole("status").first()).toContainText(
+    "Opportunity cost points to the best option you gave up.",
+  );
+  await expect(frame.locator('[data-handoff-kind]')).toHaveAttribute("data-handoff-kind", "repair");
+
+  // Arrow keys move the marker and focus, updating the consequence and handoff.
+  await page.keyboard.press("ArrowRight");
+  await expect(alternative).toBeFocused();
+  await expect(alternative).toHaveAttribute("aria-pressed", "true");
+  await expect(repair.getByRole("status").first()).toContainText(
+    "You moved the marker to the option left behind.",
+  );
+  await expect(frame.locator('[data-handoff-kind]')).toHaveAttribute("data-handoff-kind", "transfer");
+  await expect(frame).toContainText("Try a parallel case or transfer context");
+
+  // Explanation controls expose expanded state and text equivalent exposes the same board.
+  const explain = repair.getByRole("button", { name: "Explain the full idea" });
+  await expect(explain).toHaveAttribute("aria-expanded", "false");
+  await explain.focus();
+  await page.keyboard.press("Enter");
+  await expect(repair.getByRole("button", { name: "Hide the fuller explanation" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const why = repair.getByRole("button", { name: "Why this activity?" });
+  await expect(why).toHaveAttribute("aria-expanded", "false");
+  await why.click();
+  await expect(repair.getByRole("button", { name: "Hide why this activity" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(repair).toContainText("It is a session-local repair slice");
+
+  await repair.getByRole("button", { name: "Text equivalent" }).click();
+  const textBoard = repair.locator('dl[class*="textEquivalent"]');
+  await expect(textBoard).toContainText("Finish the paid design task — $30 earned");
+  await expect(textBoard).toContainText("Meet Maya —");
+  await expect(textBoard).toContainText("On the option left behind");
+
+  // Correction disclosure is keyboard-operable and keeps the first placement on record.
+  const correction = repair.locator("details");
+  await correction.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(correction).toContainText("Marker on CHOSEN: Finish the paid design task");
+  await expect(correction).toContainText("Observation:");
+  await expect(correction).toContainText("Tentative reading:");
+  await expect(correction).toContainText("Grounded in");
+  await expect(correction).toContainText("cpt_strand_1");
+  await expect(correction).toContainText("Inspect or correct this evidence in Memory");
+
+  const correct = repair.getByRole("button", { name: "Change my first answer" });
+  const correctBox = await correct.boundingBox();
+  expect(correctBox?.height ?? 0).toBeGreaterThanOrEqual(24);
+  await correct.focus();
+  await page.keyboard.press("Enter");
+  await expect(repair).toContainText("Moving the marker now preserves that first placement.");
+  await expect(repair).toContainText("First placement on record: CHOSEN");
+  await expect(frame.locator('[data-handoff-kind]')).toHaveAttribute("data-handoff-kind", "repair");
+  await chosen.focus();
+  await page.keyboard.press("Space");
+  await expect(chosen).toHaveAttribute("aria-pressed", "true");
+  await expect(alternative).toHaveAttribute("aria-pressed", "false");
+  await expect(repair).toContainText("First placement on record: CHOSEN");
+  await expect(frame.locator('[data-handoff-kind]')).toHaveAttribute("data-handoff-kind", "repair");
+  await expect(correction).toContainText("Marker on CHOSEN: Finish the paid design task");
+
+  // Reduced motion removes non-essential transition on the repaired board.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(chosen).toHaveCSS("transition-duration", "1e-05s");
+
+  // Narrow viewport reflows the integrated repair without horizontal scrolling.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const horizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(horizontalOverflow).toBe(false);
+});
+
+test("keeps unrelated lessons on the existing route with a compact fallback frame", async ({
+  page,
+}) => {
+  await reachLesson(page);
+  await expect(
+    page.locator('section[aria-label="Opportunity-cost repair activity"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Opportunity cost: chosen use or value left behind?" }),
+  ).toHaveCount(0);
+  const frame = page.locator('[data-activity-frame][data-variant="fallback"]');
+  await expect(frame).toBeVisible();
+  await expect(frame).toContainText("This step's frame");
+  await expect(frame).toContainText("Purpose");
+  await expect(frame).toContainText("Action");
+  await expect(frame).toContainText("Consequence");
+  await expect(frame).toContainText("Handoff");
+  await expect(frame).toContainText("Practice Why it helps");
+  await expect(frame).toContainText("Answer the active check on this node.");
+});
 
 test("forges an interactive that passes verification and serves it sandboxed", async ({ page }) => {
   await reachLesson(page);

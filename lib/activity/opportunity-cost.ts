@@ -2,6 +2,8 @@ import {
   ACTIVITY_CONTRACT_VERSION,
   type ActivityBranch,
   type ActivityEnvelope,
+  type BranchEvidence,
+  type SourceRef,
 } from "@/lib/activity/schemas";
 import { finalizeActivityEnvelope } from "@/lib/activity/verify";
 import { ARTIFACT_FAILURE_COPY } from "@/lib/domain/handoff";
@@ -40,6 +42,8 @@ export interface OpportunityResponseRecord {
 
 export interface OpportunityState {
   stage: "choose" | "compare";
+  /** Last evidence-producing action; view toggles never replace it. */
+  lastAction: OpportunityAction["type"] | null;
   viewMode: OpportunityViewMode;
   choice: OpportunityChoice | null;
   caseId: OpportunityCaseId;
@@ -74,6 +78,7 @@ export type OpportunityAction =
 
 export const INITIAL_OPPORTUNITY_STATE: OpportunityState = {
   stage: "choose",
+  lastAction: null,
   viewMode: "visual",
   choice: null,
   caseId: "initial",
@@ -254,6 +259,7 @@ export function opportunityReducer(
     case "choose_use":
       return {
         ...state,
+        lastAction: action.type,
         stage: "compare",
         choice: action.choice,
         caseId: "initial",
@@ -270,6 +276,7 @@ export function opportunityReducer(
       const choice = state.choice ?? "task";
       return {
         ...state,
+        lastAction: action.type,
         stage: "compare",
         choice,
         caseId: "initial",
@@ -284,8 +291,10 @@ export function opportunityReducer(
       };
     }
     case "change_first_answer":
+      if (state.stage !== "compare" || !state.choice || state.marker === null) return state;
       return {
         ...state,
+        lastAction: action.type,
         correctionMode: true,
         skipped: false,
         preview: false,
@@ -296,11 +305,13 @@ export function opportunityReducer(
           "Changing your answer moves the marker on the same board; it does not change the underlying hour choice.",
       };
     case "try_other_choice": {
+      if (state.stage !== "compare" || !state.choice) return state;
       if (state.choice === action.choice && state.caseId === "initial" && state.marker === null) {
         return state;
       }
       return {
         ...state,
+        lastAction: action.type,
         stage: "compare",
         choice: action.choice,
         caseId: "initial",
@@ -318,7 +329,9 @@ export function opportunityReducer(
       };
     }
     case "next_case": {
-      if (action.caseId === state.caseId) return state;
+      if (state.responses.length === 0 || !state.choice || action.caseId === state.caseId) {
+        return state;
+      }
       const nextFirst = { ...state.firstAnswerByCase };
       delete nextFirst[action.caseId];
       const cameFrom = state.marker;
@@ -328,6 +341,7 @@ export function opportunityReducer(
           : "Transfer context: two paid tasks for the same hour.";
       return {
         ...state,
+        lastAction: action.type,
         stage: "compare",
         choice: state.choice ?? "task",
         caseId: action.caseId,
@@ -373,6 +387,7 @@ export function opportunityReducer(
       );
       return {
         ...state,
+        lastAction: action.type,
         marker: action.marker,
         firstMarker,
         firstAnswerByCase,
@@ -401,24 +416,39 @@ export const OPPORTUNITY_FULL_EXPLANATION =
 export const OPPORTUNITY_SOURCE_NOTE =
   "Concept: opportunity cost is the value of the next-best alternative forgone. The scenario details are illustrative.";
 
-/** Verified declarative envelope for the isolated repair slice. */
-export function buildOpportunityCostActivity(): ActivityEnvelope {
-  const sourceRefs = [
-    { kind: "concept" as const, id: "cpt_opportunity_cost" },
-    { kind: "lesson" as const, id: "opportunity-cost-prototype" },
-  ];
-  const conceptIds = ["cpt_opportunity_cost"];
+export interface OpportunityCostActivityInput {
+  topic?: string;
+  conceptId?: string;
+  conceptLabel?: string;
+  sourceRefs?: SourceRef[];
+}
+
+/** Verified declarative envelope for the compare/mark repair slice. */
+export function buildOpportunityCostActivity(
+  input: OpportunityCostActivityInput = {},
+): ActivityEnvelope {
+  const topic = input.topic?.trim() || "opportunity cost";
+  const conceptId = input.conceptId?.trim() || "cpt_opportunity_cost";
+  const conceptLabel = input.conceptLabel?.trim() || "Opportunity cost";
+  const sourceRefs: SourceRef[] = input.sourceRefs?.length
+    ? input.sourceRefs
+    : [
+        { kind: "concept", id: conceptId },
+        { kind: "lesson", id: "opportunity-cost-prototype" },
+      ];
+  const conceptIds = [conceptId];
   const makeBranch = (
     id: string,
     actionIds: string[],
     outcome: ActivityBranch["when"]["outcome"],
     consequence: string,
     feedback: string,
-    interpretation: "supports" | "needs_condition" | "tentative" | "open" | "explicit",
-    channel: "concept_trace" | "stated_intent" | "engagement" | "inferred_intent",
+    interpretation: "supports" | "needs_condition" | "tentative" | "open" | "explicit" | "unknown",
+    channel: "concept_trace" | "stated_intent" | "engagement" | "inferred_intent" | "preference",
     nextKind: ActivityBranch["nextMove"]["kind"],
     nextLabel: string,
     routeReason: string,
+    extraEvidence: BranchEvidence[] = [],
   ): ActivityBranch => ({
     id,
     when: { actionIds, outcome },
@@ -433,6 +463,7 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
         sourceRefs,
         persistent: false,
       },
+      ...extraEvidence,
     ],
     nextMove: { kind: nextKind, label: nextLabel, recommendationOnly: true, changesRequiredGate: false },
     routeReason,
@@ -447,9 +478,9 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
       role: "repair",
       pattern: "compare_mark_match",
       target: {
-        topic: "opportunity cost",
+        topic,
         conceptIds,
-        conceptLabel: "Opportunity cost",
+        conceptLabel,
         relationship: "Opportunity cost points to the value of the best option left behind, not the option chosen.",
         context: "lesson",
         acceptedPhase: "learn",
@@ -457,7 +488,7 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
       },
       purpose: {
         goal: "Tell the chosen option apart from the value given up.",
-        move: "Move the cost marker between the two visible options.",
+        move: "Place or move the cost marker between the two visible options.",
         whyThisMove: "Keeping both options on the board lets the learner see the consequence of placing the marker without leaving the interaction.",
       },
       attention: {
@@ -471,21 +502,43 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
       response: {
         mode: "marker_placement",
         actions: [
+          { id: "choose_task", label: "Start with the paid design task", kind: "choose", accessibleName: "Start with the paid design task as the chosen use" },
+          { id: "choose_maya", label: "Start by meeting Maya", kind: "choose", accessibleName: "Start by meeting Maya as the chosen use" },
           { id: "place_chosen", label: "Place marker on the chosen option", kind: "mark", accessibleName: "Place opportunity-cost marker on the chosen option" },
           { id: "place_alternative", label: "Place marker on the option left behind", kind: "mark", accessibleName: "Place opportunity-cost marker on the option left behind" },
           { id: "change_answer", label: "Change my first answer", kind: "correct", accessibleName: "Change my first answer and move the same marker" },
           { id: "try_other_choice", label: "Try the other choice", kind: "back", accessibleName: "Change the underlying hour choice and start the marker fresh" },
+          { id: "next_parallel", label: "Try a parallel case", kind: "back", accessibleName: "Try the parallel lunch-budget case" },
+          { id: "next_transfer", label: "Try a transfer case", kind: "back", accessibleName: "Try the transfer context with two paid tasks" },
+          { id: "next_initial", label: "Return to the first case", kind: "back", accessibleName: "Return to the first hour choice case" },
           { id: "not_sure", label: "Not sure yet", kind: "skip", accessibleName: "Not sure yet: show a small preview without marking it wrong" },
         ],
         expectedConsequences: [
+          { actionId: "choose_task", consequence: "Keeps both uses visible with the paid task as the chosen side." },
+          { actionId: "choose_maya", consequence: "Keeps both uses visible with meeting Maya as the chosen side." },
           { actionId: "place_chosen", consequence: "Keeps the answer on record and shows the cost belongs to the option left behind." },
-          { actionId: "place_alternative", consequence: "Names the option left behind and opens a parallel case." },
+          { actionId: "place_alternative", consequence: "Names the option left behind and keeps the same board available for a new case." },
           { actionId: "change_answer", consequence: "Lets the learner move the same marker while preserving the first placement." },
           { actionId: "try_other_choice", consequence: "Updates chosen and left-behind options and starts a fresh answer." },
+          { actionId: "next_parallel", consequence: "Shows the same relationship in a lunch-budget case and keeps earlier answers." },
+          { actionId: "next_transfer", consequence: "Shows the same relationship with two paid tasks and keeps earlier answers." },
+          { actionId: "next_initial", consequence: "Returns to the first hour case while keeping earlier answers in the log." },
           { actionId: "not_sure", consequence: "Shows a low-commitment preview without recording a miss." },
         ],
       },
       branches: [
+        makeBranch(
+          "choose_use",
+          ["choose_task", "choose_maya"],
+          "any",
+          "Both uses stay visible; the chosen side is labelled and the other stays as the option left behind.",
+          "Both options stay on the board so you can place the cost marker.",
+          "open",
+          "concept_trace",
+          "continue",
+          "Place the marker on the value you gave up",
+          "The learner has chosen the hour use; placement is the next small observable move.",
+        ),
         makeBranch(
           "placed_alternative",
           ["place_alternative"],
@@ -497,6 +550,16 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
           "transfer",
           "Try a parallel case or transfer context",
           "The relation held in this case; check it with new values while keeping the same target.",
+          [
+            {
+              channel: "inferred_intent",
+              interpretation: "tentative",
+              summary: "Tentative next-move reading: this placement supports checking the distinction in a new case; never a trait or preference.",
+              conceptIds,
+              sourceRefs,
+              persistent: false,
+            },
+          ],
         ),
         makeBranch(
           "placed_chosen",
@@ -507,8 +570,18 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
           "needs_condition",
           "concept_trace",
           "repair",
-          "Place it again in a parallel case",
+          "Repair the marker on the same board",
           "A single answer points at the chosen option, so repair keeps the same board and asks for a fresh placement.",
+          [
+            {
+              channel: "inferred_intent",
+              interpretation: "tentative",
+              summary: "Tentative next-move reading: this placement suggests one repair; never a trait, preference or engagement label.",
+              conceptIds,
+              sourceRefs,
+              persistent: false,
+            },
+          ],
         ),
         makeBranch(
           "corrected_marker",
@@ -519,7 +592,7 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
           "explicit",
           "stated_intent",
           "repair",
-          "Move the marker to the option you mean",
+          "Move the marker to the option left behind",
           "Learner correction updates the interpretation without changing the scenario or losing the first answer.",
         ),
         makeBranch(
@@ -546,14 +619,26 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
           "Place the marker again for the updated choice",
           "Changing the hour choice is a separate action from revising the opportunity-cost answer.",
         ),
+        makeBranch(
+          "new_case",
+          ["next_parallel", "next_transfer", "next_initial"],
+          "any",
+          "The same board updates to the selected case while earlier answers stay in the session evidence.",
+          "The case values updated on the same board.",
+          "open",
+          "stated_intent",
+          "practice",
+          "Place the marker on the value given up in the new case",
+          "The learner explicitly moved to another case; the target relationship stays the same.",
+        ),
       ],
       evidence: {
         purpose: "Session-local comparison evidence and explicit revision of an interpretation; never a trait label from one answer.",
         channels: ["concept_trace", "stated_intent", "inferred_intent", "engagement"],
         outputs: [
           { channel: "concept_trace", description: "Marker destination and consequence for the chosen/forgone comparison." },
-          { channel: "stated_intent", description: "Explicit correction or separate change of the hour choice." },
-          { channel: "inferred_intent", description: "Tentative reading of uncertainty when the learner chooses Not sure yet." },
+          { channel: "stated_intent", description: "Explicit correction, case change or separate change of the hour choice." },
+          { channel: "inferred_intent", description: "Tentative next-move reading of a response; never a trait, preference or engagement claim." },
           { channel: "engagement", description: "Remains unknown; no inference from speed, clicks or time." },
         ],
       },
@@ -596,14 +681,14 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
         },
       },
       lifecycle: {
-        reset: "Start over returns to the hour choice without erasing earlier prototype answers from the page log.",
+        reset: "Start over returns to the hour choice without erasing earlier session evidence.",
         back: "Change my first answer keeps the scenario and moves the same marker; Try the other choice updates the underlying scenario separately.",
         skip: {
           allowed: true,
           penalty: false,
           behavior: "Not sure yet shows a low-commitment preview and is not treated as a miss.",
         },
-        resume: "State stays in the same board; a reload starts over because the prototype is non-persistent.",
+        resume: "Saved responses replay onto the same board when the lesson reloads; evidence stays host-owned.",
         correction: {
           allowed: true,
           preservesFirstResponse: true,
@@ -612,7 +697,7 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
         failure: {
           copy: ARTIFACT_FAILURE_COPY,
           logEvent: "activity.failed",
-          fallback: "The prototype is isolated and non-persistent; no learner session or gate is changed.",
+          fallback: "Regular lesson checks, gates and progression remain available; no learner gate changes.",
         },
       },
       authority: {
@@ -627,4 +712,176 @@ export function buildOpportunityCostActivity(): ActivityEnvelope {
     },
     ["schema/security audit", "branch/evidence", "provenance", "accessibility", "reduced motion"],
   );
+}
+
+// ---------------------------------------------------------------------------
+// Host integration helpers (pure mapping between reducer and envelope)
+// ---------------------------------------------------------------------------
+
+export type OpportunityEvidenceAction =
+  | { type: "choose_use"; choice: OpportunityChoice }
+  | { type: "not_sure" }
+  | { type: "place_marker"; marker: OpportunityDestination }
+  | { type: "change_first_answer" }
+  | { type: "try_other_choice"; choice: OpportunityChoice }
+  | { type: "next_case"; caseId: OpportunityCaseId };
+
+const EVIDENCE_ACTION_TYPES = new Set<OpportunityAction["type"]>([
+  "choose_use",
+  "not_sure",
+  "place_marker",
+  "change_first_answer",
+  "try_other_choice",
+  "next_case",
+]);
+
+export function isOpportunityEvidenceAction(
+  action: OpportunityAction,
+): action is OpportunityEvidenceAction {
+  return EVIDENCE_ACTION_TYPES.has(action.type);
+}
+
+/** Stable, replayable action key stored only in host activity evidence. */
+export function opportunityActionKey(action: OpportunityEvidenceAction): string {
+  switch (action.type) {
+    case "choose_use":
+      return `choose_use:${action.choice}`;
+    case "place_marker":
+      return `place_marker:${action.marker}`;
+    case "try_other_choice":
+      return `try_other_choice:${action.choice}`;
+    case "next_case":
+      return `next_case:${action.caseId}`;
+    case "not_sure":
+    case "change_first_answer":
+      return action.type;
+  }
+}
+
+export function parseOpportunityActionKey(key: string): OpportunityEvidenceAction | null {
+  if (key === "not_sure" || key === "change_first_answer") return { type: key };
+  const [name, value] = key.split(":");
+  if (name === "choose_use" || name === "try_other_choice") {
+    if (value === "task" || value === "maya") return { type: name, choice: value };
+    return null;
+  }
+  if (name === "place_marker") {
+    if (value === "chosen" || value === "alternative") return { type: name, marker: value };
+    return null;
+  }
+  if (name === "next_case") {
+    if (value === "initial" || value === "parallel" || value === "transfer") {
+      return { type: name, caseId: value };
+    }
+    return null;
+  }
+  return null;
+}
+
+export function describeOpportunityActionKey(key: string): string {
+  const [name, value] = key.split(":");
+  switch (name) {
+    case "choose_use":
+      return value === "maya" ? "Chose to meet Maya" : "Chose the paid design task";
+    case "place_marker":
+      return value === "alternative"
+        ? "Placed the marker on the option left behind"
+        : "Placed the marker on the chosen option";
+    case "change_first_answer":
+      return "Asked to change the first answer";
+    case "try_other_choice":
+      return value === "maya" ? "Tried meeting Maya as the hour choice" : "Tried the paid task as the hour choice";
+    case "next_case":
+      return value === "parallel"
+        ? "Moved to the parallel lunch-budget case"
+        : value === "transfer"
+          ? "Moved to the transfer two-task context"
+          : "Returned to the original hour case";
+    case "not_sure":
+      return "Chose Not sure yet (preview only)";
+    default:
+      return key;
+  }
+}
+
+/** Map a host evidence action to the matching allow-listed envelope action id. */
+export function opportunityActionEnvelopeId(action: OpportunityEvidenceAction): string {
+  switch (action.type) {
+    case "choose_use":
+      return action.choice === "maya" ? "choose_maya" : "choose_task";
+    case "place_marker":
+      return action.marker === "alternative" ? "place_alternative" : "place_chosen";
+    case "change_first_answer":
+      return "change_answer";
+    case "try_other_choice":
+      return "try_other_choice";
+    case "not_sure":
+      return "not_sure";
+    case "next_case":
+      return action.caseId === "parallel"
+        ? "next_parallel"
+        : action.caseId === "transfer"
+          ? "next_transfer"
+          : "next_initial";
+  }
+}
+
+export function opportunityBranchIdForState(state: OpportunityState): string {
+  switch (state.lastAction) {
+    case "choose_use":
+      return "choose_use";
+    case "not_sure":
+      return "unsure_preview";
+    case "place_marker":
+      return state.marker === "alternative" ? "placed_alternative" : "placed_chosen";
+    case "change_first_answer":
+      return "corrected_marker";
+    case "try_other_choice":
+      return "other_choice";
+    case "next_case":
+      return "new_case";
+    default:
+      return "choose_use";
+  }
+}
+
+export interface OpportunityHandoff {
+  branchId: string;
+  kind: ActivityBranch["nextMove"]["kind"];
+  label: string;
+  routeReason: string;
+  consequence: string;
+  changesRequiredGate: false;
+}
+
+/**
+ * Select the next-move handoff from verified envelope branch evidence. The
+ * learner-facing handoff is always a recommendation; host gates stay fixed.
+ */
+export function opportunityCostHandoff(
+  state: OpportunityState,
+  envelope: ActivityEnvelope = buildOpportunityCostActivity(),
+): OpportunityHandoff {
+  const branchId = opportunityBranchIdForState(state);
+  const branch =
+    envelope.branches.find((entry) => entry.id === branchId) ?? envelope.branches[0]!;
+  return {
+    branchId: branch.id,
+    kind: branch.nextMove.kind,
+    label: branch.nextMove.label,
+    routeReason: branch.routeReason,
+    consequence: branch.consequence,
+    changesRequiredGate: false,
+  };
+}
+
+export function opportunityPlacementFirstResponse(
+  state: OpportunityState,
+  caseId: OpportunityCaseId,
+  marker: OpportunityDestination,
+): string {
+  const current = opportunityCaseFor(caseId, state.choice);
+  return marker === "alternative"
+    ? `Marker on LEFT BEHIND: ${current.alternative.title}`
+    : `Marker on CHOSEN: ${current.chosen.title}`;
 }

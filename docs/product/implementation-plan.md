@@ -1,6 +1,6 @@
 # AlphaLearn experience implementation plan
 
-Status: implemented locally for the automated scope · human adapter review and D8 usability rounds remain deferred release gates (see §7)
+Status: implemented locally for the automated scope (including the §8 main-loop integration) · human adapter review and D8 usability rounds remain deferred release gates (see §7.7 and §8.8)
 
 This document translates the agreed experience decisions into an implementation sequence for
 the activity experience. The implementation record in §7 describes what was built and verified;
@@ -398,3 +398,187 @@ automated coding environment:
 
 No participant or human AT results are claimed here. Until both gates pass, the experience
 implementation is complete for automated scope but not release-ready.
+
+## 8. Next implementation phase — make the experience visible in the main learning loop
+
+Status: integrated slice implemented locally for the automated scope · manual assistive-technology review of the changed path and D8 Round 1 learner review remain outstanding (see §8.8)
+
+### 8.1 Why this is the next phase
+
+The learner walkthrough reported that the platform feels only a little different from the
+previous implementation. The current implementation adds a substantial engine, evidence, and
+verification layer, but much of that work is behind the scenes. Orientation is brief and optional;
+lesson extension appears after a node clears; evidence review is in Memory; and the detailed
+opportunity-cost compare/mark interaction is currently a standalone route at
+`/prototype/opportunity-cost`. Existing diagnostic, response-check, explain, and game paths
+retain their established learner-facing behavior.
+
+This makes it plausible that a learner following the ordinary session route will not encounter
+the clearest new interaction. Treat this as a working explanation to validate, not a user-study
+finding. The next phase should make the experience visible during required learning while
+keeping the accepted learning gates unchanged.
+
+### 8.2 Goal and boundaries
+
+**Goal:** In the regular Diagnose → Learn → Prove journey, learners can perceive why an activity
+is next, act on the concept, see the consequence of their action, and understand how evidence
+shaped the next move. The activity engine should be the runtime behind that experience, not only
+an internal envelope around existing flows.
+
+Keep this phase to one complete, representative in-product slice plus shared orientation cues.
+Do not try to redesign every screen or add new learning gates. Do not force opportunity cost's
+hour-and-marker model onto unrelated concepts. A visual or manipulative representation is used
+when it makes the target relationship clearer and accessible; otherwise use a concise, familiar
+alternative.
+
+### 8.3 First slice: integrate the repair interaction into a normal session
+
+Make the opportunity-cost compare/mark activity reachable through the ordinary session flow
+when the accepted scope/lesson actually includes opportunity cost. Keep its standalone prototype
+route as a direct preview, but do not count that route alone as integration.
+
+The integrated learner journey must:
+
+1. enter from the accepted learning path and retain the current topic, concept target, and phase;
+2. show the stable activity purpose and why this step follows in a compact, inspectable cue;
+3. let the learner make or revise the opportunity-cost identification on the same board;
+4. visibly update the chosen/forgone relationship and explain the consequence briefly;
+5. preserve the first response and distinguish an observation from a tentative intent reading;
+6. choose the next repair, transfer, or continuation move from verified current-topic evidence;
+7. keep expanded reasoning, source/concept evidence, and learner correction available without
+   making the primary interaction a wall of text;
+8. return to the existing host-owned lesson gates and progression behavior.
+
+Define the precise entry condition from repository state and the accepted lesson model during
+implementation planning. The integration must not infer that every wrong answer needs this
+interaction, and must not open the opportunity-cost activity for unrelated concept nodes.
+
+### 8.4 Surface the shared activity contract in learner-facing UI
+
+Use the existing engine fields to provide a compact, consistent activity frame in the integrated
+slice:
+
+- **Purpose:** the concept relationship or question this move helps the learner explore;
+- **Action:** the learner's next meaningful move;
+- **Consequence:** what changed because of the action;
+- **Handoff:** why the next activity is continuing, repairing, transferring, or changing format.
+
+Keep a short default presentation and an obvious way to inspect the evidence and fuller
+explanation. Reuse the same visual and semantic cues at route transitions. Do not add a generic
+paragraph to every activity; the target relationship and consequence should carry the purpose
+when the interaction can do so clearly.
+
+Use D7's attention policy at real activity boundaries. In the first slice, demonstrate all
+three decisions in deterministic fixtures: engaged → continue/quiet bridge, unclear → continue
+or light steering, low → diagnose likely cause before one relevant invitation/repair/format
+switch/pause. Unknown remains the default; never add novelty merely because the learner is
+quiet.
+
+### 8.5 Implementation sequence
+
+1. **Trace the ordinary journey.** Start from creating a session and follow one supported topic
+   through scope, diagnostic, path, lesson, response, repair, and continuation. Identify exactly
+   where the current prototype is disconnected and which host transition can safely launch an
+   activity without changing a gate.
+2. **Write an integration contract.** Specify the accepted topic/concept entry condition,
+   source of the activity target, state ownership, return handoff, and failure behavior. Reuse
+   the existing typed envelope and verifier; do not add a second activity state model.
+3. **Connect the existing activity runtime to the host flow.** Persist the activity attempt
+   using existing activity/session ownership boundaries. Keep progression decisions deterministic
+   and host-owned. Make retry, correction, resume, and activity failure behavior explicit.
+4. **Implement the learner-visible frame.** Add compact purpose/action/consequence/handoff cues
+   to the integrated slice, with inspectable evidence and correction. Preserve accessible
+   semantic controls, keyboard flow, reduced motion, and narrow-screen layout.
+5. **Add non-target fallback.** For sessions whose concept has no approved compare/mark adapter,
+   keep the existing valid activity path and give the same compact purpose/handoff orientation.
+   Do not show a mismatched metaphor or silently claim the new visual is available.
+6. **Verify and review.** Add automated integration coverage for route entry, no cross-topic
+   leakage, first-answer preservation, visible consequence, evidence-to-handoff consistency,
+   no gate changes, and failure/resume behavior. Conduct manual assistive-technology review for
+   the changed path. Run the existing type, unit, browser, and production-build checks.
+7. **Review the result with learners.** Use the D8 Round 1 protocol. Specifically compare
+   whether participants can identify the purpose, see what changed, explain why the next move
+   followed, and find correction/format controls. Revise repeated confusion before Round 2.
+
+### 8.6 Acceptance criteria
+
+- A learner can reach the activity from the ordinary session route, without knowing the
+  prototype URL.
+- The activity only launches for its supported concept and keeps the existing target/gates.
+- The main interaction communicates purpose and consequence without requiring the learner to
+  read a long explanation first.
+- A changed answer visibly changes the board, preserves the first answer, and produces an
+  evidence-linked handoff that the learner can inspect and correct.
+- The integrated route records evidence through the shared engine and does not turn clicks,
+  speed, or time into intent, preference, or engagement claims.
+- Accessible equivalents and reduced-motion behavior remain functionally equivalent.
+- Unrelated topics stay on a valid existing route and receive no opportunity-cost metaphor.
+- Automated route tests, human adapter review, and D8 validation findings are recorded; no
+  release gate is described as passed before its actual review.
+
+### 8.7 Explicitly out of scope for this phase
+
+- Replacing all existing checks, readings, explain instruments, and games with new visuals;
+- a universal learner model or fixed learning-style categorization;
+- changing the canonical phase graph, diagnostic timing, assessment gates, or memory lifetime;
+- implementing every activity pattern or a broad visual authoring system;
+- treating the standalone prototype as evidence that the normal product journey is integrated.
+
+### 8.8 Implementation record (phase 8)
+
+**Entry condition and host wiring.** `lib/activity/opportunity-cost-entry.ts` defines the
+deterministic entry predicate from repository state: the session must be in the accepted scope's
+learn phase with an existing lesson for a non-optional path node whose concept belongs to the
+accepted scope, and both the accepted scope corpus and the node/lesson corpus must carry
+opportunity-cost signals (`opportunity cost`, `next best alternative`, `best alternative`,
+`forgone`, explicit/implicit cost, or value given up). Unrelated topics, generic trade-off
+language, optional nodes, unaccepted scopes, nodes outside the scope strands, and missing
+lessons return `null`; a wrong answer alone is never an entry condition. `app/sessions/[id]/page.tsx`
+loads `loadOpportunityCostRepair` only for the active learn node and passes it to
+`LessonWorkbench`, which renders `components/session/opportunity-cost-repair.tsx` below the
+lesson reading and before check/game panels. `/prototype/opportunity-cost` stays a direct
+preview route only.
+
+**Runtime, evidence, and boundaries.** The integration reuses `lib/activity/opportunity-cost.ts`
+(`opportunityReducer`, the typed versioned envelope, action-key mapping, and branch handoffs)
+and `lib/server/opportunity-cost.ts` / `app/sessions/[id]/opportunity-cost-actions.ts`.
+Observations are persisted through the existing host `recordActivityObservation` path with
+session, adapter, concept/pattern key, branch evidence, consequence, outcome, first response,
+correction source, and explicit learner statements. Rebuilding the route replays prior
+observations onto the same board; fresh-start sessions replay only client-supplied ephemeral
+prior actions and never read or write learner memory. Actions are validated against advertised
+envelope actions and reducer state (correction, other-choice, and case moves are no-ops when
+their preconditions are absent; no evidence is recorded). Recording never appends session events
+or changes gates. Failed envelope verification/build logs `activity.failed` to the existing
+failure log and shows the exact `ARTIFACT_FAILURE_COPY` text while leaving lesson checks and
+progression available.
+
+**Learner-visible frame and fallback.** `components/session/activity-frame.tsx` renders the
+compact, labeled Purpose / Action / Consequence / Handoff description list. The integrated
+repair shows the current concept target, relationship, why-next move, live handoff, visible
+chosen/forgone consequence, same-board revision with preserved first response, inspectable
+evidence/source/correction disclosure, Memory link when stored, and fresh-session non-persistence
+copy. `LessonWorkbench` also renders the frame for non-target lessons using the existing
+check/game path, with no opportunity-cost metaphor or mismatched claim. Attention at the
+boundary defaults to `unknown → continue`; the deterministic D7 fixtures in
+`tests/unit/activity-evidence.test.ts` cover strong → quiet bridge, unclear → continue or light
+steering, and low → diagnose cause before one relevant invitation/repair/format switch/pause.
+
+**Automated verification.** `tests/unit/activity-opportunity-cost.test.ts` covers the entry
+predicate (including unrelated topics, generic trade-off language, mismatched concepts, optional
+nodes and unaccepted scopes), reducer guards, action-key/envelope/branch/handoff consistency,
+first-answer preservation, and correction. `tests/unit/activity-server.test.ts` covers ordinary
+route loading, host observation persistence, replay/resume, fresh-session isolation, rejection
+on non-target lessons, exact failure copy plus `activity.failed` logging, and unchanged session
+events/gates. `tests/e2e/diagnostic.spec.ts` journeys through the ordinary session route into
+the integrated repair (keyboard choice/placement/correction, visible consequence, evidence
+inspection, persistence, resume, reduced motion and 375 px reflow) and verifies an unrelated
+momentum lesson keeps its existing route with only the compact fallback frame. The existing
+slice and Memory accessibility checks remain in `tests/e2e/accessibility.spec.ts`. Verification
+used `npx tsc --noEmit --incremental false`, `npm test -- --run`, `npx playwright test`, and
+`npx next build --webpack`.
+
+**Still outstanding release gates for this phase.** The manual assistive-technology review of the
+changed integrated repair path (see `docs/product/assistive-technology-adapter-review.md`) and the
+D8 Round 1 learner review described in §8.5 step 7 have not been performed here. No participant
+results or human AT signoff are claimed; both remain required before release.
