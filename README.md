@@ -30,6 +30,18 @@ the eleven internal phases into the three learner stages Diagnose, Learn and Pro
 loop is available as a portable skill, and the artifact module contract is codified in
 `skills/interactive-artifact/SKILL.md`.
 
+The experience layer now sits on a shared host-owned activity engine (`lib/activity/`): a
+strict, versioned envelope, allow-listed adapter registry, host-owned verification and
+progression, evidence derivation with explicit-only preferences and reviewable repeated-pattern
+hypotheses, and an activity store under `<dataDir>/learner/activity/`. It adds a skippable untimed
+orientation before the timed diagnostic, an optional lesson-grounded extension after cleared
+nodes, the opportunity-cost compare/mark vertical slice at `/prototype/opportunity-cost`, and
+inspectable/correctable activity evidence in Memory and JSON export. Existing checks, explain,
+and game paths retain their authoritative host grading and gates. Automated contract, evidence,
+host-flow, reduced-motion/accessibility contract, export, and browser journey tests cover the
+implemented scope. Human assistive-technology adapter review and the D8 usability rounds remain
+outstanding release gates; they are documented in `docs/product/implementation-plan.md` §7.7.
+
 Model calls go through an OpenAI-compatible gateway that always sends the JSON Schema contract
 in the prompt, validates locally, strips null optional keys, applies boundary normalizers for
 known provider drift and repairs malformed output up to twice before failing without changing
@@ -40,6 +52,13 @@ reduced motion).
 ## Documents
 
 - [Canonical loop specification](docs/product/loop.md)
+- [Product vision and experience principles](docs/product/vision.md)
+- [Experience system plan](docs/product/experience-system-plan.md)
+- [Action-plan decision ledger](docs/product/action-plan-decisions.md)
+- [Experience implementation plan](docs/product/implementation-plan.md)
+- [Vision prototype brief](docs/product/prototype-brief.md)
+- [Opportunity-cost storyboard](docs/product/storyboard-opportunity-cost.md)
+- [Open the opportunity-cost interaction prototype](/prototype/opportunity-cost)
 - [Stack decision](docs/adr/0001-local-web-stack.md)
 - [Artifact generation decision](docs/adr/0002-artifact-forge.md)
 - [Licensing and reuse](docs/adr/0003-licensing-and-reuse.md)

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { ActivityStore } from "@/lib/store/activity-store";
 import { LearnerStore } from "@/lib/store/learner-store";
 import { defaultDataDir, SessionStore } from "@/lib/store/session-store";
 
@@ -24,6 +25,10 @@ export function getLearnerStore(): LearnerStore {
     globalForStore.__alphalearnLearner = new LearnerStore(defaultDataDir());
   }
   return globalForStore.__alphalearnLearner;
+}
+
+export function getActivityStore(): ActivityStore {
+  return new ActivityStore(defaultDataDir());
 }
 
 export function getDataDir(): string {

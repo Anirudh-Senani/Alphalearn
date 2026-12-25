@@ -10,7 +10,8 @@ import {
   type LearnerPattern,
   type LearnerPreferences,
 } from "@/lib/memory/schemas";
-import { getLearnerStore, getSessionStore } from "@/lib/server/store";
+import { loadActivitySnapshot, type ActivitySnapshot } from "@/lib/server/activity";
+import { getActivityStore, getLearnerStore, getSessionStore } from "@/lib/server/store";
 
 export interface AdvancedGate {
   met: boolean;
@@ -30,6 +31,7 @@ export interface MemorySnapshot {
   preferences: LearnerPreferences;
   gate: AdvancedGate;
   advanced: AdvancedAnalysisFile[];
+  activity: ActivitySnapshot;
 }
 
 async function buildSnapshot(sync: boolean): Promise<MemorySnapshot> {
@@ -98,6 +100,7 @@ async function buildSnapshot(sync: boolean): Promise<MemorySnapshot> {
     preferences,
     gate,
     advanced: await learner.listAdvanced(),
+    activity: await loadActivitySnapshot(),
   };
 }
 
@@ -198,6 +201,7 @@ export async function resetLearnerData(): Promise<void> {
   const sessions = await sessionStore.listSessions();
   for (const session of sessions) await sessionStore.deleteSession(session.id);
   await sessionStore.clearArtifacts();
+  await getActivityStore().clearAll();
   await getLearnerStore().reset();
 }
 

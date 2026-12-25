@@ -27,6 +27,7 @@ import {
   type GameGate,
 } from "@/lib/lesson/game";
 import { budgetedGateway } from "@/lib/server/budget";
+import { recordGameActivity } from "@/lib/server/activity";
 import { completeLessonNodeIfReady } from "@/lib/server/lesson-progress";
 import { finalizeFinalReview } from "@/lib/server/final";
 import { getSettingsStore } from "@/lib/server/settings";
@@ -333,6 +334,26 @@ export async function submitGameRun(
     insightKind: deterministic.kind,
     candidateIds,
   });
+
+  try {
+    await recordGameActivity({
+      sessionId: input.sessionId,
+      context: input.context,
+      nodeId: input.nodeId,
+      gameKey: input.gameKey,
+      seed: input.seed,
+      outcome: replay.outcome,
+      trace: replay.trace.map((entry) => ({
+        turn: entry.turn,
+        id: entry.id,
+        label: entry.label,
+      })),
+      summary,
+      events: await store.readEvents(input.sessionId),
+    });
+  } catch {
+    // Activity evidence recording never changes the accepted host games path.
+  }
 
   await store.appendEvent(input.sessionId, "lesson.insight.presented", {
     ...(input.nodeId ? { nodeId: input.nodeId } : {}),

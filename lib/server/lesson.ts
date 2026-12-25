@@ -25,6 +25,7 @@ import {
 } from "@/lib/lesson/state";
 import { publicLessonCheck, type LessonCheckView } from "@/lib/lesson/view";
 import { readGameGate, type GameContext, type GameGate } from "@/lib/lesson/game";
+import { recordCheckActivity } from "@/lib/server/activity";
 import { completeLessonNodeIfReady, withNodeStatus } from "@/lib/server/lesson-progress";
 import { latestPath } from "@/lib/path/state";
 import { budgetedGateway } from "@/lib/server/budget";
@@ -319,6 +320,19 @@ export async function answerLessonCheck(
     : chosenMisconception
       ? `This miss names a specific wrong model: ${chosenMisconception} The repair below targets it before the next check.`
       : `This miss shows the idea is not yet reliable on a fresh case. The repair below targets it; a package with any miss needs a fresh set before the node clears.`;
+
+  try {
+    await recordCheckActivity({
+      sessionId,
+      node,
+      check,
+      attempt,
+      correct,
+      misconception: chosenMisconception,
+    });
+  } catch {
+    // Activity evidence recording never changes the accepted host grading path.
+  }
 
   return {
     correct,

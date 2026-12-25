@@ -2,10 +2,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import {
+  correctObservationAction,
   dismissPatternAction,
-  reviewAdvancedHypothesisAction,
   resetLearnerAction,
   restorePatternAction,
+  reviewActivityPatternAction,
+  reviewAdvancedHypothesisAction,
 } from "@/app/memory/actions";
 import { AdvancedPanel } from "@/components/memory/advanced-panel";
 import { loadMemory } from "@/lib/server/memory";
@@ -131,6 +133,182 @@ export default async function MemoryPage() {
             </ul>
           </div>
         ) : null}
+      </section>
+
+
+      <section className="mt-10">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="serif-title text-xl">What AlphaLearn noticed</h2>
+          <span className="mono-label">
+            {snapshot.activity.observations.length} activity traces ·{" "}
+            {snapshot.activity.patterns.length} tentative patterns
+          </span>
+        </div>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
+          One response only shapes the next activity. A repeated reasoning pattern needs three
+          independent traces across at least two sessions and two contexts, and stays a hypothesis
+          until you review it. Engagement is unknown by default and is never inferred from clicks,
+          speed or time.
+        </p>
+
+        {snapshot.activity.patterns.length === 0 ? (
+          <p className="quiet-panel mt-3 p-5 text-sm leading-relaxed text-ink-muted">
+            No repeated activity pattern has reached the threshold yet. Below-threshold observations
+            stay available for inspection and correction. A dismissed pattern keeps its source
+            traces until you delete the session or reset learner data.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {snapshot.activity.patterns.map((pattern) => (
+              <li key={pattern.id} data-reveal className="quiet-panel p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="mono-label text-accent">Tentative repeated pattern</span>
+                  <span className="font-mono text-[0.6875rem] text-ink-faint tabular-nums">
+                    {Math.round(pattern.confidence * 100)}% · {pattern.traceIds.length} traces ·{" "}
+                    {pattern.sessionIds.length} sessions · {pattern.contexts.length} contexts
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-ink">{pattern.summary}</p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-faint">
+                  {pattern.threshold}. Review: {pattern.review}.{" "}
+                  {pattern.reviewNote ? `Your note: ${pattern.reviewNote}` : ""}
+                </p>
+                <p className="mt-1 break-all text-[0.6875rem] text-ink-faint">
+                  Sources: {pattern.traceIds.join(", ")}
+                </p>
+                <div className="mt-3 flex flex-wrap items-start gap-2 border-t border-border pt-3">
+                  <form action={reviewActivityPatternAction}>
+                    <input type="hidden" name="patternId" value={pattern.id} />
+                    <input type="hidden" name="review" value="confirmed" />
+                    <button type="submit" className="btn btn-ghost btn-sm">Confirm</button>
+                  </form>
+                  <form action={reviewActivityPatternAction}>
+                    <input type="hidden" name="patternId" value={pattern.id} />
+                    <input type="hidden" name="review" value="dismissed" />
+                    <button type="submit" className="btn btn-ghost btn-sm">Dismiss pattern</button>
+                  </form>
+                  <form action={reviewActivityPatternAction} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="patternId" value={pattern.id} />
+                    <input type="hidden" name="review" value="corrected" />
+                    <input
+                      name="note"
+                      maxLength={600}
+                      placeholder="What fits better?"
+                      aria-label="Correction note"
+                      className="field mt-0 w-56"
+                    />
+                    <button type="submit" className="btn btn-ghost btn-sm">Save correction</button>
+                  </form>
+                  {pattern.review !== "unreviewed" ? (
+                    <form action={reviewActivityPatternAction}>
+                      <input type="hidden" name="patternId" value={pattern.id} />
+                      <input type="hidden" name="review" value="unreviewed" />
+                      <button type="submit" className="btn btn-ghost btn-sm">Reopen review</button>
+                    </form>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-6">
+          <h3 className="serif-title text-lg">Explicit preferences</h3>
+          {snapshot.activity.preferences.preferences.length === 0 ? (
+            <p className="mt-2 text-xs leading-relaxed text-ink-faint">
+              No explicit or repeated choice preference recorded. Defaults stay in place until you
+              choose something.
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y divide-border border-y border-border">
+              {snapshot.activity.preferences.preferences.map((preference) => (
+                <li
+                  key={`${preference.key}:${preference.value}`}
+                  className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-xs"
+                >
+                  <span className="text-ink">
+                    <span className="mr-2 font-mono uppercase tracking-[0.08em] text-accent">
+                      {preference.key}
+                    </span>
+                    {preference.value}
+                  </span>
+                  <span className="text-ink-faint">
+                    {preference.source === "repeated_choice" ? "Repeated" : "Explicit"} choice ·{" "}
+                    {preference.choiceCount}×
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="mt-6">
+          <h3 className="serif-title text-lg">Activity evidence</h3>
+          {snapshot.activity.observations.length === 0 ? (
+            <p className="mt-2 text-xs leading-relaxed text-ink-faint">
+              No activity evidence yet. Orientation, checks, games and extensions will appear here
+              as inspectable traces.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {[...snapshot.activity.observations].reverse().slice(0, 24).map((observation) => (
+                <li key={observation.id} className="quiet-panel p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="mono-label text-accent">
+                      {observation.context} · {observation.pattern.replace(/_/g, " ")}
+                    </span>
+                    <Link
+                      href={`/sessions/${observation.sessionId}`}
+                      className="text-xs text-ink-muted hover:text-accent"
+                    >
+                      {titles.get(observation.sessionId) ?? observation.sessionId}
+                    </Link>
+                  </div>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink">
+                    {observation.trace.action} → {observation.trace.consequence}
+                  </p>
+                  <p className="mt-1 text-xs text-ink-faint">
+                    Outcome: {observation.trace.outcome} · {observation.topic}
+                    {observation.firstResponse ? ` · first response: ${observation.firstResponse}` : ""}
+                  </p>
+                  <ul className="mt-2 space-y-1">
+                    {observation.channels.map((channel, index) => (
+                      <li key={`${channel.channel}:${index}`} className="text-xs leading-relaxed text-ink-muted">
+                        <span className="mr-1.5 font-mono uppercase tracking-[0.08em] text-ink-faint">
+                          {channel.channel} ({channel.interpretation})
+                        </span>
+                        {channel.summary}
+                      </li>
+                    ))}
+                  </ul>
+                  {observation.learnerCorrection ? (
+                    <p className="mt-2 rounded border border-accent/25 bg-accent/5 px-2.5 py-1.5 text-xs leading-relaxed text-ink-muted">
+                      Corrected from “{observation.correctedFrom ?? "earlier reading"}”:{" "}
+                      {observation.learnerCorrection.note}
+                    </p>
+                  ) : null}
+                  <details className="mt-2 text-xs text-ink-muted">
+                    <summary className="cursor-pointer font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
+                      Correct this reading
+                    </summary>
+                    <form action={correctObservationAction} className="mt-2 flex flex-wrap items-start gap-2">
+                      <input type="hidden" name="observationId" value={observation.id} />
+                      <input
+                        name="note"
+                        maxLength={600}
+                        required
+                        placeholder="What did you actually mean or intend?"
+                        aria-label="Correction"
+                        className="field mt-0 min-w-[16rem] flex-1"
+                      />
+                      <button type="submit" className="btn btn-ghost btn-sm">Save correction</button>
+                    </form>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       <section className="mt-10">

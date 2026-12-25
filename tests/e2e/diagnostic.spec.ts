@@ -655,6 +655,12 @@ async function reachDiagnostic(page: Page, model?: string) {
   await page.getByRole("radio", { name: "15 minutes" }).check();
   await page.getByRole("button", { name: "Accept scope & start diagnostic" }).click();
   await expect(
+    page.getByRole("heading", { name: "Which part should frame your first example?" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Not sure yet — go to the diagnostic" })
+    .click();
+  await expect(
     page.getByRole("heading", { name: "Let's see what's already there", level: 2 }),
   ).toBeVisible();
 }
@@ -932,7 +938,7 @@ test("teaches a node, repairs misses and clears it", async ({ page }) => {
   expect(types).toContain("lesson.step.completed");
   expect(types).toContain("evidence.recorded");
 
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "The next piece builds on that", level: 2 }),
   ).toBeVisible();
@@ -1028,7 +1034,7 @@ test("shows the exact failure copy when a lesson game fails and clears on checks
   await expect(
     page.getByText("Every check for this node is right and the game requirement is settled"),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Let the checks decide" })).toHaveCount(0);
 });
 
@@ -1092,7 +1098,7 @@ test("lets the checks decide after three failed lesson runs", async ({ page }) =
   await expect(
     page.getByText("Every check for this node is right and the game requirement is settled"),
   ).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
 
   const sessionId = page.url().split("/sessions/")[1]!.split("?")[0]!;
   const types = (
@@ -1106,7 +1112,7 @@ test("lets the checks decide after three failed lesson runs", async ({ page }) =
     .map((line) => (JSON.parse(line) as { type: string }).type);
   expect(types).toContain("game.decided");
 
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "The next piece builds on that", level: 2 }),
   ).toBeVisible();
@@ -1126,7 +1132,7 @@ async function clearCurrentNode(page: Page) {
   await page.getByLabel("Your answer").fill("9");
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("Every check for this node is right")).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
     page
       .getByRole("button", { name: "Start this lesson" })
@@ -1349,7 +1355,7 @@ test("runs a timed final review, grades the written answer and passes", async ({
   await page.getByLabel("Your answer").fill("9");
   await page.getByRole("button", { name: "Submit check" }).click();
   await expect(page.getByText("Every check for this node is right")).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Side quest cleared: Go deeper")).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Complete the session" }).click();
@@ -1423,7 +1429,7 @@ test("runs a timed final review, grades the written answer and passes", async ({
   expect((reviewCompleted!.payload.needsRefreshNodeIds as string[]).length).toBeGreaterThan(0);
   expect(reviewEvents.some((event) => event.type === "path.updated")).toBe(true);
 
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue to Review" }).click();
   await expect(page.getByRole("heading", { name: "Review recorded" })).toBeVisible();
   await page.goto("/");
   await expect(page.getByText("Reviews due", { exact: true })).toHaveCount(0);

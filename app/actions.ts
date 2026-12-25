@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { removeSessionActivity } from "@/lib/server/activity";
 import { getSessionStore } from "@/lib/server/store";
 
 export interface StartSessionState {
@@ -73,7 +74,14 @@ export async function archiveSessionAction(formData: FormData): Promise<void> {
 
 export async function deleteSessionAction(formData: FormData): Promise<void> {
   const id = String(formData.get("sessionId") ?? "");
-  await getSessionStore().deleteSession(id);
+  const store = getSessionStore();
+  const session = await store.getSession(id).catch(() => null);
+  await store.deleteSession(id);
+  // Fresh-start sessions never touched learner memory, so deletion leaves it alone.
+  if (session && session.memoryPolicy.mode !== "fresh") {
+    await removeSessionActivity(id);
+  }
+  revalidatePath("/memory");
   revalidatePath("/");
   redirect("/");
 }

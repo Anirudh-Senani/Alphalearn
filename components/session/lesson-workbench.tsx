@@ -17,7 +17,9 @@ import { ARTIFACT_FAILURE_COPY } from "@/lib/domain/handoff";
 import type { LessonCheckView, LessonView } from "@/lib/lesson/view";
 import { MasteryLadder } from "@/components/session/mastery-ladder";
 import { GamePanel } from "@/components/session/game-panel";
+import { LessonExtension } from "@/components/session/lesson-extension";
 import type { GamePanelView } from "@/lib/artifact/game-view";
+import type { ExtensionView } from "@/lib/server/extension";
 
 const initialActionState: LessonActionState = { status: "idle" };
 
@@ -59,6 +61,7 @@ export function LessonWorkbench({
   requiredTotal,
   cleared: clearedNodes,
   questLabel,
+  extension,
 }: {
   sessionId: string;
   node: PathNode;
@@ -72,6 +75,7 @@ export function LessonWorkbench({
   requiredTotal: number;
   cleared: number;
   questLabel?: string;
+  extension?: ExtensionView | null;
 }) {
   const router = useRouter();
   const [check, setCheck] = useState<LessonCheckView | null>(lesson.check);
@@ -361,6 +365,14 @@ export function LessonWorkbench({
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
                 {feedback.explanation}
               </p>
+            ) : null}
+            {!questLabel ? (
+              <LessonExtension
+                sessionId={sessionId}
+                nodeId={node.id}
+                nodeLabel={node.label}
+                initial={extension ?? null}
+              />
             ) : null}
             <button
               type="button"

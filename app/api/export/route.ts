@@ -41,6 +41,12 @@ export async function GET(): Promise<Response> {
       patterns: memory.patterns,
       preferences: memory.preferences,
       advanced: memory.advanced,
+      activity: {
+        observations: memory.activity.observations,
+        patterns: memory.activity.patterns,
+        preferences: memory.activity.preferences,
+        patternReviews: memory.activity.patternReviews,
+      },
     },
   };
 

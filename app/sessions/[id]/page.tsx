@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { archiveSessionAction, deleteSessionAction } from "@/app/actions";
 import { PhaseRail } from "@/components/session/phase-rail";
 import { DiagnosticStart } from "@/components/session/diagnostic-start";
+import { OrientationProbe } from "@/components/session/orientation-probe";
 import { DiagnosticSummary, DiagnosticExpired } from "@/components/session/diagnostic-summary";
 import { DiagnosticWorkbench } from "@/components/session/diagnostic-workbench";
 import { ExploreWorkbench } from "@/components/session/explore-workbench";
@@ -44,6 +45,8 @@ import { loadLearn } from "@/lib/server/lesson";
 import { buildGamePanelView } from "@/lib/server/game";
 import { loadContextGame } from "@/lib/server/artifact";
 import { readGameGate } from "@/lib/lesson/game";
+import { loadOrientation } from "@/lib/server/activity";
+import { loadLessonExtension } from "@/lib/server/extension";
 import { loadMemory } from "@/lib/server/memory";
 import { loadPath } from "@/lib/server/path";
 import { buildRefreshView } from "@/lib/server/refresh";
@@ -112,6 +115,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       : null;
 
   const diagnostic = session.phase === "diagnostic" ? await loadDiagnostic(session.id) : null;
+  const orientation =
+    session.phase === "diagnostic" && diagnostic ? await loadOrientation(session.id) : null;
   const diagnosticItem =
     diagnostic?.snapshot.selection?.kind === "item"
       ? publicItemView(diagnostic.snapshot.selection.item, diagnostic.record.scope)
@@ -170,6 +175,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const pathReason = findPathReason(events);
 
   const learnLoaded = session.phase === "learn" ? await loadLearn(session.id) : null;
+  const learnExtension =
+    session.phase === "learn" &&
+    learnLoaded?.node &&
+    learnLoaded.node.kind !== "optional" &&
+    learnLoaded.node.status === "cleared"
+      ? await loadLessonExtension(session.id, learnLoaded.node.id).catch(() => null)
+      : null;
   const lessonView = learnLoaded?.lesson ? toLessonView(learnLoaded.lesson) : null;
   const lessonPosition = learnLoaded?.path && learnLoaded.node
     ? learnLoaded.path.nodes.findIndex((node) => node.id === learnLoaded.node!.id) + 1
@@ -345,12 +357,17 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               gameGraded={diagnosticGameGraded}
             />
           ) : !diagnostic.record.started || !diagnostic.record.blueprint ? (
-            <DiagnosticStart
-              sessionId={session.id}
-              minutes={Math.round((diagnostic.record.scope?.diagnosticBudgetSeconds ?? 1200) / 60)}
-              providerReady={providerReady}
-              itemCount={diagnostic.record.blueprint?.items.length ?? null}
-            />
+            <>
+              {orientation ? <OrientationProbe view={orientation} /> : null}
+              {!orientation || orientation.completed ? (
+                <DiagnosticStart
+                  sessionId={session.id}
+                  minutes={Math.round((diagnostic.record.scope?.diagnosticBudgetSeconds ?? 1200) / 60)}
+                  providerReady={providerReady}
+                  itemCount={diagnostic.record.blueprint?.items.length ?? null}
+                />
+              ) : null}
+            </>
           ) : diagnosticItem && diagnostic.record.started ? (
             <DiagnosticWorkbench
               key={diagnosticItem.id}
@@ -420,6 +437,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               position={lessonPosition}
               requiredTotal={learnLoaded.requiredTotal}
               cleared={learnLoaded.requiredCleared}
+              extension={learnExtension}
             />
           ) : learnLoaded.node ? (
             <LessonStart

@@ -106,6 +106,17 @@ test("proposes, edits and accepts a scope into a timed diagnostic", async ({ pag
   await page.getByRole("button", { name: "Accept scope & start diagnostic" }).click();
 
   await expect(
+    page.getByRole("heading", { name: "Which part should frame your first example?" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText("Skipping has no penalty and does not count as evidence of ability or interest.")
+      .first(),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Not sure yet — go to the diagnostic" })
+    .click();
+  await expect(
     page.getByRole("heading", { name: "Let's see what's already there", level: 2 }),
   ).toBeVisible();
   await expect(page.getByRole("list", { name: "Session stages" })).toContainText("Diagnose");
